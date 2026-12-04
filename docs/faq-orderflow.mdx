@@ -1,0 +1,45 @@
+---
+title: Orderflow FAQ
+sidebar_label: FAQ
+description: Common questions from searchers, wallets and apps that send bundles and transactions to BuilderNet, on refunds, rate limits and bundle placement.
+---
+
+## Refunds
+
+### Which address receives my refund?
+
+The address in the bundle's `refundIdentity` field, or the bundle's signer if the field is not set. If that address has delegated its refunds with [`buildernet_setFeeRefundRecipient`](refunds-api#buildernet_setfeerefundrecipient), the delegated address receives them. See [`eth_sendBundle`](api#eth_sendbundle).
+
+### Should I use one identity or several?
+
+Use one identity for all your bundles: one signer, or one `refundIdentity`. The [refund rule](refunds) measures what each identity adds to the block by removing its bundles. If bundles from two of your identities compete for the same opportunity, each one adds less, and that lowers the refund of both.
+
+### Where can I see what I was refunded?
+
+Call [`buildernet_getFeeRefundTotalsByRecipient`](refunds-api#buildernet_getfeerefundtotalsbyrecipient) for totals, or the other [refund methods](refunds-api) for refunds by bundle or block.
+
+### When are refunds paid?
+
+Refunds are paid weekly, usually on Wednesday or Thursday. Each payout covers the blocks up to the end of Monday (UTC), so most refunds arrive two to nine days after the block. We pay an address only when it is owed 0.001 ETH or more. Smaller amounts stay pending until they reach that level.
+
+## Sending
+
+### Is the rate limit per IP address or per signer?
+
+Per IP address. See [Rate limits](send-orderflow#rate-limits).
+
+### Can I send JSON-RPC batch requests?
+
+No. Send one request per call, and reuse the connection.
+
+### How do I get a higher rate limit?
+
+Message the team in the [BuilderNet Telegram group](https://t.me/buildernet_general) with your signer address and the IP address you send from.
+
+### How do I send a bundle for the bottom of the block, or for any position?
+
+Set `desiredState` in [`eth_sendBundle`](api#eth_sendbundle) to `BottomOfBlock`, or to `AnyPosition` with at least one target address or [target log](api#target-logs), or use `eth_sendEndOfBlockBundle`. You do not need to register.
+
+### Why did my bundle not land?
+
+The usual causes are that another bundle that touches the same state paid more, that the bundle reverted on the state of the block, or that BuilderNet did not win the block. Targets decide when a bundle is simulated, not how it ranks. Each state change that matches a target costs a simulation, and simulations are rate limited, so target narrowly and name storage slots where you can.

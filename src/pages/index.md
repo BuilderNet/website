@@ -140,7 +140,7 @@ BuilderNet is a block building network for Ethereum. It pays refunds to minimise
     </div>
   </a>
 
-  <a href="/docs/api#priority-updates" className="intro-link">
+  <a href="/docs/priority-updates" className="intro-link">
     <div className="intro-block">
       <div className="intro-image">
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"  viewBox="0 0 16 16">

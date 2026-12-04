@@ -1,0 +1,66 @@
+---
+title: propAMM quote stream
+sidebar_label: propAMM quote stream
+description: A read-only WebSocket stream of the pending propAMM quote state, with the stream address of each venue.
+---
+
+You can subscribe to a read-only stream of the priority update state the builder would apply to the next block. The stream includes a maker's priority updates unless the maker opts out of publishing. Appearing in the stream does not guarantee inclusion: conditional updates still land only when a matching consumption event is emitted.
+
+The stream is exposed over WebSocket on the same hosts as the JSON-RPC endpoints (see [BuilderNet endpoints](send-orderflow#buildernet-endpoints)) at the path `/ws/pamm_quote_stream`. No API key is required, e.g. `wss://rpc.buildernet.org/ws/pamm_quote_stream`. Messages start when you connect. You do not send a subscription request.
+
+Each message is a JSON snapshot describing the aggregated state overrides for the next block:
+
+```json
+{
+  "slot": 14372440,
+  "blockNumber": 25137544,
+  "timestamp": 1779293304512809332,
+  "0x0000000000000000000000000000000000000000": {
+    "stateOverride": {
+      "0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640": {
+        "stateDiff": {
+          "0x0000000000000000000000000000000000000000000000000000000000000000": "0x00014402d302d301f2030bdf000000000000547eda875f9cf4410635a0b28154",
+          "0x0000000000000000000000000000000000000000000000000000000000000002": "0x0000000000000000000000000000170574a8b2439b6436f669cd2f061bd02bc2",
+          "0x0000000000000000000000000000000000000000000000000000000000000003": "0x00000000000000000012ed16f4d0744000000000000000000000000001f1ab12"
+        }
+      }
+    }
+  }
+}
+```
+
+| Field | Description |
+| --- | --- |
+| `slot` | Target slot for the snapshot. |
+| `blockNumber` | Target block number. |
+| `timestamp` | Snapshot time (UNIX nanoseconds). |
+| `0x…` (address keys) | A venue's stream address (see the table below); most venues have one key, Metric has one per oracle. Each maps to a `stateOverride` object describing the storage the builder would apply for that venue's priority updates. |
+
+The addresses in a message play different roles:
+
+- **Top-level keys** are stream addresses: a stable identifier each venue's overrides are published under (see the table below). Use them to select which venue's state to consume.
+- **Keys inside `stateOverride`** are the contract accounts whose storage the pending updates modify. The object uses the standard Ethereum state-override format: each account maps to a `stateDiff`, which maps 32-byte storage slots to their 32-byte values. It can be passed directly as the state-override parameter to `eth_call` or `eth_simulateV1` to quote against next-block state.
+
+## propAMM stream addresses
+
+Venues that use the shared Priority Update Registry write `0xDa7AfEeD021EAFC1c1Af9C362dE477DaD0396B81`, which replaced `0xda7afeed01fe625cf15d187a19f94b45f00b8c5f` on 2026-09-15; the others write their own pricing contract. `buildernet_getPammStateOverrides` on `https://rpc.buildernet.org/pamm/rpc` returns the current snapshot on demand.
+
+Venues (last updated 2026-12-04):
+
+| Venue | Stream address (top-level key) | State override target |
+| --- | --- | --- |
+| FermiSwap | `0xF6d5b2FefeC7B420d9990b95790ADFD3D4c4F977` (pool and router) | `0x10e1A2b624e14ac59426199E520320313a98b0bE` (pricing engine) |
+| Tempest | `0x00000003f1ec2379e79F58E12EC6C4F51Ee92149` | `0xDa7AfEeD021EAFC1c1Af9C362dE477DaD0396B81` (Priority Update Registry) |
+| Bebop | `0xB09AAA8933626d7E4C48D65dAd2D77021CFBCA9a` (pool and router; pricing contract `0xB09999A44e3240193193Be9dD99CC73c8cc945A6`) | `0xDa7AfEeD021EAFC1c1Af9C362dE477DaD0396B81` (Priority Update Registry) |
+| Kipseli | `0xC9A956b5196DFe110DEBE8781857Bc8B97d32091` (price oracle; router `0x342b8458161137d0203605Fa51E4363c1445ADCD`) | `0xDa7AfEeD021EAFC1c1Af9C362dE477DaD0396B81` (Priority Update Registry) |
+| El Zorro | `0x79D282a9e14a9ed1F30F458f9529822448d09B01` (pool and router) | `0xDa7AfEeD021EAFC1c1Af9C362dE477DaD0396B81` (Priority Update Registry) |
+| TaurusFi | `0x20861433D9119B866EEB398cb1ad46652A3cF953` (pool and router) | `0xDa7AfEeD021EAFC1c1Af9C362dE477DaD0396B81` (Priority Update Registry) |
+| Stelaxis | `0x77047Af6CD8f7f84d96A020a2833d24916b75FDE` (pool and router) | `0xDa7AfEeD021EAFC1c1Af9C362dE477DaD0396B81` (Priority Update Registry) |
+| Fluxlabs | `0x80e8ee519fdbfd4975fd57c2d8f1f0b94ea02c39` (reader; swaps on `0x075DB19B118d10E2526a10d8a2Cb999b19903a1E`) | `0xDa7AfEeD021EAFC1c1Af9C362dE477DaD0396B81` (Priority Update Registry) |
+| Metric | one key per oracle: `0xe844701934d9c6085b292e428f41b911cc0b3872` (CompressedOracleV1) and `0x30a88bf894d1b806125a23ebf23d715496fd7102` (PythOracle) | the same oracle |
+
+Superseded addresses, no longer used: FermiSwap `0x5979458912F80B96d30D4220af8E2e4925A33320`, Bebop `0xB0999914b3dE1BE58ef2416Af09bd2e7F8aAd03c`, TaurusFi `0x217d58931a8549ca539426aa8152e33dafc3d95a`, Kipseli `0xfe3d12b21d2602868223e83149bdbbfb5d11e185`, El Zorro `0xcf211b4dd0d2be5c173ea57bcf938fc61d1d3bd3`, and the previous registry instance `0xda7afeed01fe625cf15d187a19f94b45f00b8c5f`.
+
+## Use the quotes
+
+To route against these quotes, see [Trade against propAMMs](propamm-trading).

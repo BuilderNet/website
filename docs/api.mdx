@@ -1,22 +1,12 @@
 ---
-title: API Reference
-description: "BuilderNet API reference: eth_sendBundle, eth_sendRawTransaction, priority updates and the propAMM quote stream, and the refund methods."
+title: Bundle and transaction API
+description: "BuilderNet API reference for sending orderflow: eth_sendBundle and eth_sendRawTransaction, with links to the priority update and refund APIs."
 ---
 
-## Orderflow
-
-BuilderNet provides these APIs to send orderflow:
-
-- [`eth_sendBundle`](#eth_sendbundle)
-- [`eth_sendRawTransaction`](#eth_sendrawtransaction)
-- [Priority updates](#priority-updates)
-
-Market data is available from the read-only [quote stream](#state-stream-).
-
----
+This page covers the two JSON-RPC methods for sending orderflow, [`eth_sendBundle`](#eth_sendbundle) and [`eth_sendRawTransaction`](#eth_sendrawtransaction), and their [errors](#errors). Other APIs have their own pages: the [priority update API](priority-updates-api), the [refund API](refunds-api) and the [propAMM quote stream](quote-stream).
 
 
-### `eth_sendBundle`
+## `eth_sendBundle`
 
 You can use `eth_sendBundle` to send a bundle of transactions to BuilderNet. You can also use it to replace or cancel past bundles.
 
@@ -44,11 +34,11 @@ This is useful for sending multiple transactions that depend on each other.
         createdAtMs       // Number (non-negative integer), Sender-provided bundle creation time, in milliseconds since the Unix epoch.
         expireAfterMs     // Number (non-negative integer), Maximum bundle age in milliseconds, measured from the earlier of createdAtMs and first receipt by BuilderNet. Omitted or 0 disables sender-requested expiration.
         replacementUuid   // String, UUID that can be used to cancel/replace this bundle.
-        replacementNonce  // Number, Used to order bundles sharing the same replacementUuid. Bundles received with a lower replacementNonce than the latest accepted one are ignored.
+        replacementNonce  // Number, Used to order bundles sharing the same replacementUuid. Bundles received with a replacementNonce that is not higher than the latest accepted one are ignored.
 
         revertingTxHashes // Array[String], A list of tx hashes that are allowed to revert.
         droppingTxHashes  // Array[String], A list of tx hashes that can be removed from the bundle if it's deemed useful (but not revert).
-        refundTxHashes // Array[String], A list of tx hashes (max 1) that should be considered for MEV refunds. If empty, defaults to the last transaction in the bundle.
+        refundTxHashes // Array[String], A list of tx hashes that should be considered for MEV refunds. If empty, defaults to the last transaction in the bundle.
 
         minTimestamp      // Number, The minimum timestamp for which this bundle is valid, in seconds since the unix epoch.
         maxTimestamp      // Number, The maximum timestamp for which this bundle is valid, in seconds since the unix epoch.
@@ -66,6 +56,7 @@ This is useful for sending multiple transactions that depend on each other.
         desiredState      // String, Desired placement of the bundle. Set to either "BottomOfBlock" for consideration at only the bottom of the block or "AnyPosition" for consideration intrablock and bottom of the block.
         targetAddresses   // Array[String], A list of contract addresses (e.g., AMM pools) whose state this bundle targets.
         targetSlots       // Array[Array[String]], Hex encoded storage slots to target per address, index-aligned with targetAddresses. An empty array targets all slots of that address.
+        targetLogs        // Array[Object], Logs this bundle targets. Each entry is {address, topics}: a contract address and an optional list of up to 4 topics, matched by position. Use null for a topic that can have any value.
     }]
 }
 ```
@@ -75,6 +66,46 @@ This is useful for sending multiple transactions that depend on each other.
   1. A specific block number, hex encoded (e.g. `0x1361bd3`)
   2. For next block only: `"0x"` or `null` or missing field
 - `uuid` is supported as alias for `replacementUuid`.
+
+**Limits:**
+
+These limits can change often, so check this page for updates.
+
+- A bundle can hold at most 100 transactions.
+- The request body can be at most 10 MiB, both before and after gzip compression.
+- `targetAddresses` and `targetLogs` together can hold at most 35 entries.
+- `targetSlots` is optional. If you send it, it must have one entry per address in `targetAddresses`, with at most 2 slots per entry. Without it, each address targets all its slots. To target more slots of one contract, repeat its address in `targetAddresses`.
+- A `targetLogs` entry can hold at most 4 topics. Without `topics`, the entry matches every log of the contract.
+- A bundle with `desiredState: "AnyPosition"` needs at least one entry in `targetAddresses` or `targetLogs`.
+
+A request that exceeds a limit on the target fields returns [`Invalid params`](#errors).
+
+### Target logs {#target-logs}
+
+A bundle can target a log as well as storage. A `targetLogs` entry is fulfilled when a successful transaction earlier in the block makes the contract emit a matching log. The builder considers the bundle as soon as any one of its targets is fulfilled, whether it is an address, a slot or a log.
+
+Use a log when the storage that changes is hard to name in advance:
+
+- **Uniswap v4.** All pools live in the PoolManager contract. Every pool event has the pool id as its second topic, so one entry follows one pool.
+- **Balancer V2.** The Vault emits the logs of every pool, with the pool id as the second topic.
+- **Liquidity outside the current price range.** On Uniswap v3 and v4, such a change does not write the slots that hold the price and the active liquidity, but the pool always emits an event.
+
+```json
+{
+    "version": "v2",
+    "desiredState": "AnyPosition",
+    "targetAddresses": ["0x<v3 pool>"],
+    "targetSlots": [["0x0"]],
+    "targetLogs": [
+        {"address": "0x<PoolManager>", "topics": [null, "0x<v4 pool id>"]},
+        {"address": "0x<PoolManager>", "topics": ["0x<Swap event topic>", "0x<other v4 pool id>"]}
+    ]
+}
+```
+
+The first entry matches any event of that pool. The second matches only swaps on the other pool.
+
+Bundles with the same transactions and different targets are separate bundles. A bundle with the same transactions and the same targets as an earlier one is a duplicate, and the builder drops it.
 
 **Compatibility methods:**
 
@@ -93,11 +124,11 @@ For compatibility with other builders, BuilderNet also accepts `eth_sendEndOfBlo
 }
 ```
 
-- With `targetPools`, the bundle is considered at any position in the block, equivalent to `desiredState: "AnyPosition"`.
-- Without `targetPools`, the bundle is only considered at the bottom of the block.
+- With `targetPools` or [`targetLogs`](#target-logs), the bundle is considered at any position in the block, equivalent to `desiredState: "AnyPosition"`.
+- Without either, the bundle is only considered at the bottom of the block.
 - `targetPools` must be set inside the bundle object. If it is passed as a separate positional parameter, it is ignored and the bundle is only considered at the bottom of the block.
 
-We recommend `eth_sendBundle` with `"version": "v2"` instead, which lets you choose `desiredState` and target specific storage slots with `targetSlots`.
+We recommend `eth_sendBundle` with `"version": "v2"` instead, which lets you choose `desiredState` and target specific storage slots with `targetSlots` or logs with `targetLogs`.
 
 **Bundle replacement and cancellation:**
 
@@ -111,7 +142,7 @@ To determine how much the searcher paid the builder, we check the delta in the b
 
  These refunds should not be confused with [redistributions](./refunds.mdx).
 
-- `refundTxHashes` field (optional): Specifies which transaction in the bundle should be analyzed to measure the payment to the builder.
+- `refundTxHashes` field (optional): Specifies which transactions in the bundle should be analyzed to measure the payment to the builder. The refund is `refundPercent` of the sum of what the listed transactions pay.
   - If present, specifies which transactions in the bundle should be considered for refund calculations.
   - If empty or not specified, defaults to the last transaction in the bundle.
   - Currently limited to a maximum of 1 transaction hash.
@@ -258,13 +289,13 @@ See [this example Golang code](https://github.com/flashbots/go-utils/blob/main/e
 
 "bundle hash" is a unique identifier for a specific bundle of transactions sent to BuilderNet. It is returned as response of the `eth_sendBundle` RPC call.
 
-You can use this hash to look up refunds for a specific bundle by using the [buildernet_getFeeRefundsByBundle](#buildernet_getfeerefundsbybundle) API.
+You can use this hash to look up refunds for a specific bundle by using the [buildernet_getFeeRefundsByBundle](refunds-api#buildernet_getfeerefundsbybundle) API.
 
 See the [reference implementation in FlowProxy](https://github.com/BuilderNet/FlowProxy/blob/07c4e33af664098a29be45807e8d9f0a48b85749/src/primitives/mod.rs#L95). Note that the implementation may change over time, and we recommend to use the hash returned by the `eth_sendBundle` RPC call directly.
 
 ---
 
-### `eth_sendRawTransaction`
+## `eth_sendRawTransaction`
 
 You can use `eth_sendRawTransaction` to send a single signed transaction to BuilderNet.
 
@@ -273,7 +304,7 @@ Transactions sent with `eth_sendRawTransaction` are NOT eligible for refunds.
 Transactions sent this way are:
 - _not_ sent to the mempool.
 - propagated to other BuilderNet builder nodes.
-- tried to include for up to 5 blocks.
+- kept until the sender's nonce advances or a retention time passes. If you need a deadline, send a bundle with a target block.
 
 ##### Request <!-- omit in toc -->
 
@@ -304,405 +335,24 @@ The response contains the transaction hash:
 
 ---
 
-### Priority updates
+## Errors {#errors}
 
-A priority update is a transaction that BuilderNet includes ahead of other transactions accessing the same state. Market makers use priority updates to run propAMMs (proprietary AMMs): onchain pools whose quotes are refreshed offchain many times per slot. The builder guarantees that takers trade against the freshest posted quote.
+A request that fails returns a JSON-RPC error and an HTTP error status.
 
-**Priority update transactions must post data through the [Priority Update Registry](https://github.com/flashbots/priority-update-registry), which scopes the state an update can write.**
+| Message | Code | HTTP status | Cause |
+| --- | --- | --- | --- |
+| `Parse error` | -32700 | 400 | The body is not a valid JSON-RPC request. |
+| `Invalid Request` | -32600 | 400 | The `jsonrpc` version is not `2.0`, or a compressed body is too large after decompression. |
+| `Method not found: <method>` | -32601 | 404 | BuilderNet does not accept this method. |
+| `Invalid signature` | -32603 | 400 | The signature header is missing or malformed, it does not match the request body, or a v2 credential has expired. See [Request authentication](send-orderflow#request-authentication). |
+| `Invalid params` | -32602 | 400 | The parameters failed validation. Examples: a transaction that does not decode, an unknown `version`, a `refundPercent` out of range, or more targets than the limit. When a parameter has the wrong JSON type, the `data` field of the error says which. |
+| `Filtered: <reason>` | -32603 | 403 | An orderflow rule rejected the order. The message gives the reason. |
+| `Internal error`, `Disk full` | -32603 | 500 | A fault on our side. Send the request again, or send it to another region. |
 
-These updates can be configured in one of two modes:
-* **Conditional:** the update lands only if a transaction consuming it is also included in the same block, so the maker pays gas only on fills. Conditional updates are not guaranteed to be at the top of the block. This is the main way to use priority updates.
-* **Top-of-Block:** the update lands at the top of the next block, unconditionally. The maker pays gas every block the update lands.
+A response with a `bundleHash` means that BuilderNet received the bundle. It does not mean that the bundle is valid. The builder can still drop it when it simulates it.
 
-The implementation is new and exact behaviour is subject to change. Feedback welcome.
+## Other APIs {#priority-updates}
 
-When multiple updates for the same state are available at the time a block is built, the builder will prioritise the latest update.
+<a id="state-stream-"></a><a id="refunds"></a>
 
-The mode is set per API key. This requirement may be dropped in future. Updaters needing both modes can request multiple keys.
-
-Reach out to get API keys (see [How to participate](how-to-participate)).
-
-#### Pricing <!-- omit in toc -->
-
-Priority update transactions pay no priority fees. Makers are charged a volume-based fee on filled trades. Reach out for pricing.
-
-#### Taker speed bump <!-- omit in toc -->
-
-A taker transaction that touches priority-update state is only eligible for inclusion once the builder has held it for at least 50 ms. This protects makers from takers attempting to snipe stale quotes.
-
-#### How conditional inclusion works <!-- omit in toc -->
-
-Each maker registers one or more event signatures (a contract address and an event topic) that identify the event their pool emits when a swap consumes a quote. A conditional update is included only when a transaction in the block emits a matching log.
-
-What this means for integrators:
-
-- **Makers:** register your consumption events when your conditional API key is provisioned. Without a registered event, conditional updates never land. We plan to upgrade the event registration flow soon.
-- **Pool authors:** emit a distinct event on the fill path, not in view or quote paths.
-- **Takers and routers:** nothing. Consumption is detected from the fill's logs automatically.
-
-The optional `asset_pairs`, `quote_address` and `pool_addresses` request fields are recorded as metadata and do not currently affect inclusion.
-
-#### Endpoints <!-- omit in toc -->
-
-Priority updates are submitted over WebSocket on the same hosts as the JSON-RPC endpoints (see [BuilderNet endpoints](send-orderflow#buildernet-endpoints)) at the path `/ws/sendquoteupdate`, e.g. `wss://rpc.buildernet.org/ws/sendquoteupdate`.
-
-#### Request <!-- omit in toc -->
-
-Messages are protobuf-encoded:
-
-```proto
-message PWebsocketQuoteUpdateV1Args {
-  bytes tx = 1;                       // RLP-encoded quote tx (empty for cancellation)
-  uint64 block_number = 2;            // Target block
-  bytes replacement_uuid = 3;         // 16-byte quote identifier
-  uint64 replacement_seq_number = 4;  // Monotonic sequence (>0)
-  bool disable_cross_region_sharing = 5;
-  // Optional PropAMM metadata.
-  // Pairs affected by this update. Each entry is 40 bytes: token0 || token1.
-  repeated bytes asset_pairs = 6;
-  // 20-byte address a taker must touch to receive a quote.
-  bytes quote_address = 7;
-  // Pool addresses whose swaps require this update. Each entry is 20 bytes.
-  repeated bytes pool_addresses = 8;
-}
-```
-
-**Replacement and cancellation:**
-- **Replace**: send a new message with the same `replacement_uuid` and a higher `replacement_seq_number`.
-- **Cancel**: same as replace, but with an empty `tx`.
-
-#### Response <!-- omit in toc -->
-
-```proto
-message PWebsocketQuoteUpdateV1Response {
-  bytes replacement_uuid = 1;
-  uint64 replacement_seq_number = 2;
-  uint64 timestamp = 3;               // RPC receive time (UNIX nanos)
-  string error = 4;                   // Error details on failure
-}
-```
-
-#### Authentication <!-- omit in toc -->
-
-Set the API key in the `Authorization` header when establishing the WebSocket connection.
-
-#### Submission best practices <!-- omit in toc -->
-
-- Use one `replacement_uuid` per quoted instrument and increase `replacement_seq_number` monotonically. The builder keeps only the highest sequence number for each uuid, so refresh a quote by replacing it rather than creating a new uuid.
-- Target the next block in `block_number` and resend on each new head. Updates for past blocks are dropped.
-
-#### State stream <!-- omit in toc -->
-
-You can subscribe to a read-only stream of the priority update state the builder would apply to the next block. Only priority updates that opt in to publishing are included in the stream. Appearing in the stream does not guarantee inclusion: conditional updates still land only when a matching consumption event is emitted.
-
-The stream is exposed over WebSocket on the same hosts as the JSON-RPC endpoints (see [BuilderNet endpoints](send-orderflow#buildernet-endpoints)) at the path `/ws/pamm_quote_stream`. No API key is required, e.g. `wss://rpc.buildernet.org/ws/pamm_quote_stream`.
-
-Each message is a JSON snapshot describing the aggregated state overrides for the next block:
-
-```json
-{
-  "slot": 14372440,
-  "blockNumber": 25137544,
-  "timestamp": 1779293304512809332,
-  "0x0000000000000000000000000000000000000000": {
-    "stateOverride": {
-      "0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640": {
-        "stateDiff": {
-          "0x0000000000000000000000000000000000000000000000000000000000000000": "0x00014402d302d301f2030bdf000000000000547eda875f9cf4410635a0b28154",
-          "0x0000000000000000000000000000000000000000000000000000000000000002": "0x0000000000000000000000000000170574a8b2439b6436f669cd2f061bd02bc2",
-          "0x0000000000000000000000000000000000000000000000000000000000000003": "0x00000000000000000012ed16f4d0744000000000000000000000000001f1ab12"
-        }
-      }
-    }
-  }
-}
-```
-
-| Field | Description |
-| --- | --- |
-| `slot` | Target slot for the snapshot. |
-| `blockNumber` | Target block number. |
-| `timestamp` | Snapshot time (UNIX nanoseconds). |
-| `0x…` (address keys) | A venue's stream address (see the table below); most venues have one key, Metric has one per oracle. Each maps to a `stateOverride` object describing the storage the builder would apply for that venue's priority updates. |
-
-The addresses in a message play different roles:
-
-- **Top-level keys** are stream addresses: a stable identifier each venue's overrides are published under (see the table below). Use them to select which venue's state to consume.
-- **Keys inside `stateOverride`** are the contract accounts whose storage the pending updates modify. The object uses the standard Ethereum state-override format: each account maps to a `stateDiff`, which maps 32-byte storage slots to their 32-byte values. It can be passed directly as the state-override parameter to `eth_call` or `eth_simulateV1` to quote against next-block state.
-
-#### propAMM stream addresses <!-- omit in toc -->
-
-Venues that use the shared Priority Update Registry write `0xDa7AfEeD021EAFC1c1Af9C362dE477DaD0396B81`, which replaced `0xda7afeed01fe625cf15d187a19f94b45f00b8c5f` on 2026-09-15; the others write their own pricing contract. `buildernet_getPammStateOverrides` on `https://rpc.buildernet.org/pamm/rpc` returns the current snapshot on demand.
-
-Venues (last updated 2026-12-01):
-
-| Venue | Stream address (top-level key) | State override target |
-| --- | --- | --- |
-| FermiSwap | `0xF6d5b2FefeC7B420d9990b95790ADFD3D4c4F977` (pool and router) | `0x10e1A2b624e14ac59426199E520320313a98b0bE` (pricing engine) |
-| Tempest | `0x00000003f1EC2379e79F58E12eC6c4F51ee92149` | `0xDa7AfEeD021EAFC1c1Af9C362dE477DaD0396B81` (Priority Update Registry) |
-| Bebop | `0xB09AAA8933626d7E4C48D65dAd2D77021CFBCA9a` (pool and router) | `0xDa7AfEeD021EAFC1c1Af9C362dE477DaD0396B81` (Priority Update Registry) |
-| Kipseli | `0xC9A956b5196DFe110DEBE8781857Bc8B97d32091` (price oracle; router `0x342b8458161137d0203605Fa51E4363c1445ADCD`) | `0xDa7AfEeD021EAFC1c1Af9C362dE477DaD0396B81` (Priority Update Registry) |
-| El Zorro | `0xcf211b4dd0d2be5c173ea57bcf938fc61d1d3bd3` (pool and router) | `0xDa7AfEeD021EAFC1c1Af9C362dE477DaD0396B81` (Priority Update Registry) |
-| TaurusFi | `0x20861433D9119B866EEB398cb1ad46652A3cF953` (pool and router) | `0xDa7AfEeD021EAFC1c1Af9C362dE477DaD0396B81` (Priority Update Registry) |
-| Stelaxis | `0x77047Af6CD8f7f84d96A020a2833d24916b75FDE` (pool and router) | `0xDa7AfEeD021EAFC1c1Af9C362dE477DaD0396B81` (Priority Update Registry) |
-| Fluxlabs | `0x80e8ee519fdbfd4975fd57c2d8f1f0b94ea02c39` (reader; swaps on `0x075DB19B118d10E2526a10d8a2Cb999b19903a1E`) | `0xDa7AfEeD021EAFC1c1Af9C362dE477DaD0396B81` (Priority Update Registry) |
-| Metric | one key per oracle: `0xe844701934d9c6085b292e428f41b911cc0b3872` (CompressedOracleV1) and `0x30a88bf894d1b806125a23ebf23d715496fd7102` (PythOracle) | the same oracle |
-
-Superseded addresses, no longer used: FermiSwap `0x5979458912F80B96d30D4220af8E2e4925A33320`, Bebop `0xB09999A44e3240193193Be9dD99CC73c8cc945A6` and `0xB0999914B3DE1be58Ef2416af09Bd2E7F8AaD03C`, TaurusFi `0x217d58931a8549ca539426aa8152e33dafc3d95a`, Kipseli `0xfe3d12b21d2602868223e83149bdbbfb5d11e185`, and the previous registry instance `0xda7afeed01fe625cf15d187a19f94b45f00b8c5f`.
-
-#### Routing against propAMMs <!-- omit in toc -->
-
-propAMM liquidity is ordinary onchain liquidity, and any contract can fill against it. The [IPropAMM](https://github.com/lambdaclass/propamm-router-contracts/blob/main/src/interfaces/IPropAMM.sol) interface provides a common way to discover, quote, and swap against propAMMs. The Lambda Class [PropAMMRouter](https://github.com/lambdaclass/propamm-router-contracts) is a reference integration: a single-hop router that quotes and executes against a propAMM and falls back to Uniswap V3 when the propAMM can't fill.
-
-We are also building just-in-time routing: route selection at block building time, so takers get filled against the freshest propAMM quotes and onchain state. This leads to tighter spreads and lower revert rates. Reach out if you want to integrate early.
-
----
-
-## Refunds
-
-:::note
-
-Refund APIs should be queried at `https://relay.flashbots.net`.
-
-:::
-
-BuilderNet provides these APIs to check refunds data:
-
-- [`buildernet_getFeeRefundTotalsByRecipient`](#buildernet_getfeerefundtotalsbyrecipient)
-- [`buildernet_getFeeRefundsByRecipient`](#buildernet_getfeerefundsbyrecipient)
-- [`buildernet_getFeeRefundsByBlock`](#buildernet_getfeerefundsbyblock)
-- [`buildernet_getFeeRefundsByBundle`](#buildernet_getfeerefundsbybundle)
-- [`buildernet_setFeeRefundRecipient`](#buildernet_setfeerefundrecipient)
-- [`buildernet_getDelayedRefunds`](#buildernet_getdelayedrefunds)
-- [`buildernet_getDelayedRefundTotalsByRecipient`](#buildernet_getdelayedrefundtotalsbyrecipient)
-
----
-
-
-### buildernet_getFeeRefundTotalsByRecipient
-
-The `buildernet_getFeeRefundTotalsByRecipient` JSON-RPC method returns the total amount of fee refunds that have been earned by a specific address.
-
-```json
-{
-  "jsonrpc": "2.0",
-  "id": 1,
-  "method": "buildernet_getFeeRefundTotalsByRecipient",
-  "params": [
-    recipient,       // String, the address to query for fee refunds
-  ]
-}
-```
-
-The response contains three fields:
-
-```json
-{
-  "pending":"0x17812ea4fbbe314",
-  "received":"0x108d1b27b63a213",
-  "maxBlockNumber":"0x13ddb08"
-}
-```
-
-- `pending`: the total amount of fee refunds that have been earned but not yet received by the recipient
-- `received`: the total amount of fee refunds that have been received by the recipient
-- `maxBlockNumber`: the highest block number for which fee refunds have been processed
-
-### buildernet_getFeeRefundsByRecipient
-
-The `buildernet_getFeeRefundsByRecipient` JSON-RPC method returns detailed information about [fee refunds](./refunds.mdx) that have been earned by a specific address.  Our refund process usually calculates these values with a 4 hour delay.
-
-```json
-{
-  "jsonrpc": "2.0",
-  "id": 1,
-  "method": "buildernet_getFeeRefundsByRecipient",
-  "params": [
-    recipient,       // String, the address to query for fee refunds
-    cursor,          // [optional] String, the cursor to continue from
-  ]
-}
-```
-
-Responses are paginated and contain the following fields:
-
-```json
-{
-  "refunds": [
-    {
-      "hash": "0x...",
-      "amount": "0x...",
-      "blockNumber": "0x13ddaa4",
-      "status": "sent",
-      "recipient": "0x...",
-      "refundTxHash": "0x...",
-      "refundTxBlockNumber": "0x...",
-      "refundTxStatus": "confirmed"
-    },
-    ...
-  ],
-  "cursor": "0x..."
-}
-```
-
-The `"refunds"` field contains an array of per-order fee refunds, each with the following fields:
-
-- `hash`: the bundle hash or transaction hash associated with the fee refund
-- `amount`: the amount of the fee refund, in wei
-- `blockNumber`: the block number the order was contained in
-- `status`: the status of the fee refund, either "pending" or "sent"
-- `recipient`: the address the fee refund is credited to, either the bundle signer or transaction sender
-- `refundTxHash`, `refundTxBlockNumber`, `refundTxStatus`: the payout transaction, once the fee refund has been sent
-
-The `"cursor"` field is only included if there are more fee refunds to fetch. To continue fetching fee refunds, include the cursor as the second argument in the next request.
-
-NOTE: This API currently only returns details for bundles included in block 20802497 and later.  To see total fee refunds processed for a specific address since inception, use the `buildernet_getFeeRefundTotalsByRecipient` method.
-
-### buildernet_getFeeRefundsByBundle
-
-The `buildernet_getFeeRefundsByBundle` is similar to `buildernet_getFeeRefundsByRecipient` but returns result for the given bundle.
-
-```json
-{
-  "jsonrpc": "2.0",
-  "id": 1,
-  "method": "buildernet_getFeeRefundsByBundle",
-  "params": [
-      bundle_hash,       // String, the hash of the bundle
-  ]
-}
-```
-
-### buildernet_getFeeRefundsByBlock
-
-The `buildernet_getFeeRefundsByBlock` is similar to `buildernet_getFeeRefundsByRecipient` but returns result for the given block.
-
-```json
-{
-  "jsonrpc": "2.0",
-  "id": 1,
-  "method": "buildernet_getFeeRefundsByBlock",
-  "params": [
-    block_number,       // String, hex-encoded block number (e.g. 0x15d0280)
-  ]
-}
-```
-
-
-
-### buildernet_setFeeRefundRecipient
-
-The `buildernet_setFeeRefundRecipient` JSON-RPC method allows a user to "delegate" their [fee refunds](./refunds.mdx) to a specific wallet address.  Two addresses must be provided, the first is the address associated with the signing key used to authenticate your request, while the second is the address to send refunds to.
-
-```json
-{
-  "jsonrpc": "2.0",
-  "id": 1,
-  "method": "buildernet_setFeeRefundRecipient",
-  "params": [
-    "0xD2824D2D7D6399a4b9A47F258B870D2AFb213948",
-    "0xa273A268CE96E54cF6a7D879B7d016F57E396F48"
-  ]
-}
-```
-
-If the first address matches the authentication signature, then a response with `from` and `to` fields in the result will be returned:
-
-```json
-{
-  "jsonrpc": "2.0",
-  "id": 1,
-  "result": {
-    "from":"0xd2824d2d7d6399a4b9a47f258b870d2afb213948",
-    "to":"0xa273a268ce96e54cf6a7d879b7d016f57e396f48"
-  }
-}
-```
-
-If the signature is invalid or does not match the first address, an appropriate error will be returned instead.
-
-### buildernet_getDelayedRefunds
-
-The `buildernet_getDelayedRefunds` JSON-RPC method returns detailed information about delayed refunds.
-
-```json
-{
-  "jsonrpc": "2.0",
-  "id": 1,
-  "method": "buildernet_getDelayedRefunds",
-  "params": [
-    {
-      recipient,       // String, the address that receives delayed refunds
-      blockRangeFrom,  // [optional] String, hex-encoded block number for the start of the range (inclusive)
-      blockRangeTo,    // [optional] String, hex-encoded block number for the end of the range (inclusive)
-      cursor,          // [optional] String, the cursor to continue from
-      hash,            // [optional] String, bundle hash; if provided, you must also set both blockRangeFrom and blockRangeTo
-    }
-  ]
-}
-```
-
-Responses are paginated and contain the following fields:
-
-
-```json
-{
-  "refunds": [
-    {
-      "amount": "0x...",
-      "blockNumber": "0x13ddaa4",
-      "hash": "0x...",
-      "recipient": "0x...",
-      "status": "pending"
-    },
-    ...
-  ],
-  "nextCursor": "0x...",
-  "indexedUpTo": "0x..."
-}
-```
-
-The `"refunds"` field contains an array of per-order fee refunds, each with the following fields:
-
-- `amount`: the amount of the delayed refund, in wei
-- `blockNumber`: the block number the order was contained in
-- `hash`: the bundle hash that generated delayed refund
-- `status`: the status of the delayed refund, either "pending" or "received"
-- `recipient`: the address the delayed refund is credited to
-
-The `"nextCursor"` field is only included if there are more delayed refunds to fetch, or if more data might become available in the future. To continue fetching, pass its value as the `cursor` field in the next request. If the response is empty but contains `nextCursor`, retry later.
-
-`"indexedUpTo"` contains maximum block number for which delayed refunds are indexed
-
-### buildernet_getDelayedRefundTotalsByRecipient
-
-The `buildernet_getDelayedRefundTotalsByRecipient` JSON-RPC method returns the total amount of delayed refunds that have been earned by a specific address.
-
-```json
-{
-  "jsonrpc": "2.0",
-  "id": 1,
-  "method": "buildernet_getDelayedRefundTotalsByRecipient",
-  "params": [
-    {
-      recipient,       // String, the address to query for delayed refunds
-      blockRangeFrom,  // [optional] String, hex-encoded block number for the start of the range (inclusive)
-      blockRangeTo,    // [optional] String, hex-encoded block number for the end of the range (inclusive)
-    }
-  ]
-}
-```
-
-The response contains three fields:
-
-```json
-{
-  "indexedUpTo":"0x13ddb08",
-  "pending":"0x17812ea4fbbe314",
-  "received":"0x108d1b27b63a213"
-}
-```
-
-- `indexedUpTo`: the highest block number for which delayed refunds have been processed
-- `pending`: the total amount of fee refunds that have been earned but not yet received by the recipient
-- `received`: the total amount of fee refunds that have been received by the recipient
+[Priority updates](priority-updates) and the [priority update API](priority-updates-api), the [propAMM quote stream](quote-stream), and the [refund API](refunds-api) have their own pages.

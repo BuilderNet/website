@@ -107,7 +107,7 @@ module.exports = async function createConfigAsync() {
               title: 'Send orderflow',
               items: [
                 { label: 'Send bundles', to: '/docs/send-orderflow' },
-                { label: 'Priority updates (propAMM)', to: '/docs/api#priority-updates' },
+                { label: 'Priority updates (propAMM)', to: '/docs/priority-updates' },
                 { label: 'Wallets and apps', to: '/docs/how-to-participate' },
                 { label: 'Refunds', to: '/docs/refunds' },
                 { label: 'API reference', to: '/docs/api' },
@@ -231,7 +231,17 @@ module.exports = async function createConfigAsync() {
           description:
             'BuilderNet is a block building network for Ethereum. Refunds minimise execution costs; private transactions, bundles and propAMM quote updates go directly to the builder.',
           rootContent:
-            'BuilderNet is a block building network for Ethereum. It pays refunds to minimise execution costs, and gives end users, market makers, traders and searchers the tools for efficient execution: private transactions, bundles and propAMM quote updates (priority updates), sent directly to the builder. These docs cover how to send orderflow and how refunds work. Site: https://buildernet.org. Send orderflow: https://buildernet.org/docs/send-orderflow. API reference: https://buildernet.org/docs/api. Refunds: https://buildernet.org/docs/refunds.',
+            'BuilderNet is a block building network for Ethereum. It pays refunds to minimise execution costs, and gives end users, market makers, traders and searchers the tools for efficient execution: private transactions, bundles and propAMM quote updates (priority updates), sent directly to the builder. These docs cover how to send orderflow and how refunds work. Site: https://buildernet.org. Send orderflow: https://buildernet.org/docs/send-orderflow. API reference: https://buildernet.org/docs/api. Refunds: https://buildernet.org/docs/refunds. JIT routing for aggregators: https://buildernet.org/docs/jit-routing, with extra detail for code assistants (selectors, route format, exact gas figures) at https://buildernet.org/jit-routing/llms.txt.',
+          includeOrder: [
+            'what-is-buildernet*', 'how-to-participate*', 'roadmap*',
+            'send-orderflow*', 'api*', 'refunds.mdx', 'refunds-api*', 'faq-orderflow*',
+            'priority-updates.mdx', 'priority-updates-api*', 'faq-makers*',
+            'propamm-trading*', 'jit-routing.mdx', 'jit-routing-integrate*', 'jit-routing-testing*',
+            'jit-routing-reference*', 'faq-takers*',
+            'streams*', 'quote-stream*', 'mev-share-stream*',
+            'public-identity*', 'open-source*', 'resources*',
+          ],
+          includeUnmatchedLast: true,
           includeBlog: true,
           ignoreFiles: ['_*', '**/_*'],
           excludeImports: true,

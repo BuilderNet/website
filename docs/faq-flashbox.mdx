@@ -1,0 +1,124 @@
+---
+title: Flashbox FAQ
+sidebar_label: FAQ
+description: Common questions from searchers about Flashbox, on access, cost, the bottom-of-block stream, modes, logs, disks, upgrades and what Flashbots can see.
+---
+
+## Access and cost
+
+### Is there a trial?
+
+Yes, for searchers whose signers have a history of landing valuable bundles. Ask us for a one-week trial.
+
+### Can I start on a small machine and move up later?
+
+Yes. You can start on `c3-standard-8` with 2 TB. With a full node, 32 GB of memory is tight, because Lighthouse alone uses about 8 GB. We can enlarge a disk without data loss. A move to a larger machine needs a restart.
+
+### How is it billed?
+
+Monthly and up front, in stablecoins, with no minimum term. You can stop at any time. See [Cost](flashbox#cost).
+
+### Is time in maintenance mode billed?
+
+Yes. The cost is for the VM, and the VM runs in both modes.
+
+## Searching
+
+### Does the bottom-of-block stream show the whole block, including private orderflow?
+
+Yes. Each message is the full state diff of the block that the builder is building, and that includes the effect of private orderflow. It shows state changes, not transactions, and it leaves out other searchers' bottom-of-block bundles.
+
+### How often does the stream update?
+
+Messages start 1 second before the slot and continue until 2 to 4 seconds after it starts. Each builder sends a message for the blocks it submits, typically between 60 and 300 per slot.
+
+### How are bottom-of-block bundles ordered against each other?
+
+By what the builder expects each to pay. See [How bottom-of-block bundles are ordered](flashbox-orderflow#how-bottom-of-block-bundles-are-ordered).
+
+### Can I target the middle of the block from a Flashbox?
+
+Not today. A bundle from a Flashbox is only considered at the bottom of the block, also when it names target pools. Middle-of-block search is coming.
+
+### Does `eth_sendBobBundle` need a signature header?
+
+Yes. Sign it with `X-Flashbots-Signature`, as for `eth_sendBundle`. BuilderNet rejects a request without a valid signature. See [Orderflow APIs](flashbox-orderflow#send-bottom-of-block-bundles).
+
+### My bot cannot resolve a hostname in production mode. Why?
+
+There is no DNS in production mode. The VM maps the stream and bundle hostnames to their addresses inside the container, so connect by hostname.
+
+### Can I run several strategies in one Flashbox?
+
+Yes. You are root inside the container and can run as many processes as you like, for example with `tmux`, `screen` or `cron`. There is no systemd in the container.
+
+## Modes and logs
+
+### How long does a mode switch take?
+
+To production: one `toggle` command. Back to maintenance: two `toggle` commands with 5 minutes between them. The first stops the VM's streams, and the second brings SSH into the container back.
+
+### Why does `toggle` say "Must wait N more seconds"?
+
+The VM is in the stopped state, on the way back to maintenance. The second `toggle` works only 5 minutes after the first. The delay stops a bot from switching quickly to carry data out. Wait and run `toggle` again.
+
+### Why are my logs 5 minutes late?
+
+So that logs cannot carry orderflow out while it is still valuable.
+
+### `logs` and `tail-the-logs` show nothing. Why?
+
+- Your bot must write to `/var/log/searcher/bob.log` inside the container.
+- The first 5 minutes after a start are empty, because of the delay.
+- The delayed log is rotated daily, so you see entries from the current day only.
+
+### How do I update my bot?
+
+Toggle out of production, wait 5 minutes, and toggle again to enter maintenance mode. Update over SSH, then toggle back to production. See [Update your bot](flashbox-setup#update-your-bot).
+
+## Disk and upgrades
+
+### I forgot my disk passphrase. Can you reset it?
+
+No. Only you know it, and without it the disk cannot be read. You need a new disk.
+
+### Can I change my passphrase?
+
+Not on an existing disk. Back up `/persistent`, ask us to create a new disk, run `initialize` with the new passphrase, and copy your data back.
+
+### What survives a reboot or an upgrade?
+
+`/persistent`, and your logs under `/var/log/searcher`. The rest of the container is rebuilt, and nothing restarts your processes. After each boot, run `initialize`, then start your bot and your execution client.
+
+### My disk is full. How do I grow it?
+
+Ask us to enlarge the disk. Then, in maintenance mode, run `reboot` and `initialize`. The file system grows to the new size when you unlock the disk. Do not resize it by hand.
+
+### How do I back up my data?
+
+In maintenance mode, pull your data from outside over SSH on port `10022`, with `scp -P 10022` or `rsync -e 'ssh -p 10022'`. The container cannot open an SSH connection outwards. Encrypt sensitive data before you copy it.
+
+### What happens when you upgrade the image?
+
+We announce it in your Telegram group first. The VM restarts in maintenance mode with your disk locked, and you verify the new image, unlock the disk and restart your bot. See [Image upgrades](flashbox-setup#image-upgrades).
+
+### My execution client stopped following the chain after an upgrade. Why?
+
+A new Lighthouse version can need a newer execution client. Update your client to a recent release.
+
+## Trust
+
+### What can Flashbots or the cloud provider see or do?
+
+- They cannot read the memory of the VM, because TDX encrypts it.
+- They cannot read `/persistent` without your passphrase.
+- They can see that packets flow, with their size and timing. The streams, the bundle endpoints and the TLS input channel are TLS-encrypted, so the cloud provider cannot read them. Flashbots sends the streams and receives your bundles, so it sees those. The TLS input channel ends inside the VM, so Flashbots cannot read what you send on it. The UDP input channel is not encrypted by Flashbox.
+- They can stop, restart or replace the VM. Attestation shows you when the image changed, but it cannot prevent it.
+
+### Can Flashbots pause my Flashbox?
+
+Yes, as a precaution. If we find a security issue that may affect your VM, we may pause orderflow to it while we investigate. Login may be unavailable until the VM is fixed or moved to a new image. A pause does not by itself mean that your VM, data or keys were compromised. We then tell you what to do next.
+
+### Where do I report a bug or ask for help?
+
+Ask in your Telegram group about your own VM. For a bug in the image, open an issue on [flashbots/flashbots-images](https://github.com/flashbots/flashbots-images/issues). Include the current mode (`status`), recent logs (`logs 100`), what you tried and the exact error.

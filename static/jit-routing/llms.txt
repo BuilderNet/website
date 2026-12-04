@@ -1,0 +1,91 @@
+# BuilderNet JIT routing
+
+> Just-in-time (JIT) routing lets the BuilderNet block builder replace the route of a swap with a better one at block-building time. The caller's contract asks the `JITSettler` contract for a route, fills through it if there is one, and runs its own route if not. This file is the machine-readable companion to the JIT routing pages of the BuilderNet docs. It repeats the facts an agent needs to write or review an integration.
+
+Contract described: JITSettler from https://github.com/flashbots/JITSettler (single route slot, `swap(req, callback)`), Ethereum mainnet, at `0x96A875242618E50450F470646FFF8980fC2d406B`. BuilderNet posts routes from `0x4a1f5Ac5652F8046dC1088095d34a21c526cE548`. Beta. Last updated 2026-12-02.
+
+## Pages
+
+- [JIT routing](https://buildernet.org/docs/jit-routing): what it is, how it works, guarantees, what this version supports.
+- [Integrate JIT routing](https://buildernet.org/docs/jit-routing-integrate): two integrations and a callback variant, poster check, reporting your route, conditions for a route, gas, checklist.
+- [Test your integration](https://buildernet.org/docs/jit-routing-testing): posting a route in a test, troubleshooting table.
+- [JIT routing reference](https://buildernet.org/docs/jit-routing-reference): addresses, interface, tokens, venues, fees, gas.
+- [JitIntegration.sol](https://buildernet.org/jit-routing/JitIntegration.sol) and [JitIntegration.t.sol](https://buildernet.org/jit-routing/JitIntegration.t.sol): sample contract with all four integrations, and its Foundry tests.
+
+## Rules an integration must follow
+
+1. Any contract can call the settler. There is no allowlist. Today only BuilderNet posts routes.
+2. With no route posted, the transaction must still call `peek` or `swap` with the request. The builder finds the swap from that call in its simulation.
+3. The transaction must succeed through the caller's own route when no route is posted.
+4. The five request fields (`tokenIn`, `tokenOut`, `amountIn`, `amountOutMin`, `recipient`) must be fixed in calldata, identical in the builder's simulation and at execution, and identical in every settler call of the transaction.
+5. Call `swap` at most once per transaction, inside try/catch, and run the caller's own route on any revert. Do not branch on revert data.
+6. Anyone can post a route. Run a route only if its poster (from `peek`, or the argument of `routeAvailable`) is a builder the caller trusts. Without that check, cap the gas of the `swap` call and expect fills at exactly `amountOutMin`.
+7. Set `amountOutMin` to the caller's real minimum. It is the only output limit the contract enforces in every integration.
+8. Guard the calling contract against reentrancy. A route runs arbitrary code during `swap`.
+9. Report the caller's own route with `reportDefault(req, amountOut)` after it runs, from the same contract that called `peek` or `swap`, with `amountOut` equal to the growth of `recipient`'s `tokenOut` balance.
+10. ERC-20 tokens only. Wrap native ETH first.
+11. Leave gas for the route in the transaction gas limit. Starting values, to be tuned by the caller: 1,000,000 under $30k, 1,500,000 from $30k to $100k, 2,000,000 above $100k. `eth_estimateGas` simulates the transaction with no route posted, so its estimate is too low for a transaction that fills through a route.
+12. Do not call the settler for a trade that must avoid any supported venue. There are no blocklists.
+
+## Interface
+
+```solidity
+struct Request { address tokenIn; address tokenOut; uint256 amountIn; uint256 amountOutMin; address recipient; }
+
+function peek(Request calldata req) external view returns (address poster);            // 0 if no live route
+function swap(Request calldata req, bool callback) external returns (uint256 amountOut);
+function reportDefault(Request calldata req, uint256 amountOut) external;               // emits JITDefaultV1
+function setRoute(address executor, bytes calldata data) external;                      // poster = msg.sender
+function currentRoute() external view returns (address poster, address caller);         // non-zero only while a route runs
+
+// Implemented by callers that pass callback = true.
+function routeAvailable(address poster) external returns (uint256 amountOutMin);
+
+error NoRoute();
+error RouteDeclined();
+error TransferFailed();
+error InsufficientOutput(uint256 amountOut, uint256 amountOutMin);
+```
+
+## What `swap` does, in order
+
+1. Checks that a route was posted at this `block.timestamp` and marks it used. If there is none, reverts with `NoRoute`.
+2. With `callback` set, calls `routeAvailable(poster)` on `msg.sender`. A revert, a caller without code, a return shorter than 32 bytes or a `setRoute` call during the callback declines the route, and `swap` reverts with `RouteDeclined`. The floor is the larger of `req.amountOutMin` and the returned value.
+3. Loads the route's data.
+4. Transfers `amountIn` of `tokenIn` from `msg.sender` to the route's executor. Reverts with `TransferFailed` on failure.
+5. Calls the executor with the posted data, through the sandbox. The sandbox holds no approvals.
+6. Measures the change in `recipient`'s `tokenOut` balance (a rebase or a token hook that pays `recipient` during the swap counts too). Reverts with `InsufficientOutput` if it is below the floor.
+7. Emits `JITRoutedV1`.
+
+A revert undoes all of it, including the "used" mark, so the route stays live.
+
+A route is not tied to a request. It runs for the next caller that swaps while it is live. The builder therefore clears a live route before a swap that it did not route: it posts a route with executor 0, which makes that `swap` revert, and the caller's route runs. `peek` still returns the builder's poster in that case.
+
+## The integrations
+
+- Efficient, with peek: `if (trustedPoster[jit.peek(req)]) try jit.swap(req, false)`; on no route or revert, run the caller's route and call `reportDefault`.
+- Safe, with peek: the same poster check as the efficient integration (`trustedPoster[jit.peek(req)]`). Then measure the caller's route in a self-call that always reverts with the output, then run `swap` in a gas-capped self-call that reverts unless `amountOut` is greater. On no route or revert, run the caller's route and call `reportDefault`. The caller's own route must never call the caller's contract with calldata that someone else chose.
+- Efficient, callback: `try jit.swap(req, true)`; `routeAvailable` checks `msg.sender == settler`, that a trade is in progress and that the poster is trusted, and returns 0.
+- Safe, callback: `try jit.swap{gas: cap}(req, true)`; `routeAvailable` makes the same checks as the efficient callback, then measures the caller's route and returns its output plus 1.
+- Without new code: a generic call to `swap(req, false)` with a gas cap. Run the caller's route only if that call reverts. It cannot check the poster.
+
+## How the builder sets the baseline
+
+From its simulation of the transaction with no route posted:
+
+1. If the transaction emits `JITDefaultV1` through `reportDefault`, the baseline is the reported `amountOut`. With several reports, the first one after the caller's `peek` or `swap` call counts. Only a report whose `reporter` is the contract that called `peek` or `swap` counts. A report of 0, or of less than the request's `amountOutMin`, is ignored.
+2. With no report, the baseline is the sum of `tokenOut` Transfer events to `recipient` in the transaction. If `tokenOut` is WETH, native ETH paid to `recipient` in the transaction counts too.
+
+The builder posts a route only if, in a second simulation with the route posted directly before the transaction, the transaction succeeds and `recipient` receives more than the baseline after the posting charge and the fee.
+
+## Fees
+
+The route pays the builder's posting charge (the gas cost of the posting transaction, in `tokenOut`) and, from 10 December 2026, a fee of 10% of the remaining improvement before it pays `recipient`. The settler has no fee logic. `amountOut` in `JITRoutedV1` is net of both.
+
+## Tokens and venues
+
+The supported tokens (with addresses) and the venues that the JIT router searches are published at https://jit-router-universe.buildernet.org/v1/latest.json. Both tokens of a swap must be in that list. The lists are not enforced onchain, and they change.
+
+## Coming next
+
+Other builders will post routes in their blocks, and routes will come from an auction between several routers. The settler already allows both. Keep the settler address and the list of trusted posters settable.
