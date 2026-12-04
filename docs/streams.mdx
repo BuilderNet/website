@@ -1,0 +1,34 @@
+---
+title: Information streams
+sidebar_label: Overview
+description: The data streams you can subscribe to on BuilderNet and Flashbots, the propAMM quote stream, the MEV-Share event stream, the MEV-Share transaction stream and the bottom-of-block stream, and the data you can poll.
+---
+
+These are the live data feeds that you can subscribe to.
+
+| Stream | What it carries | Transport | Access | Use it to |
+| --- | --- | --- | --- | --- |
+| [propAMM quote stream](quote-stream) | The propAMM quote state that the builder would apply to the next block. | WebSocket, `wss://rpc.buildernet.org/ws/pamm_quote_stream` | Public, no key | Price and route trades against propAMMs. |
+| [MEV-Share event stream](mev-share-stream) | Hints about pending transactions and bundles that users send through Flashbots Protect and MEV-Share. | Server-sent events, `https://mev-share.flashbots.net` | Public, no key | Find backrun opportunities. |
+| [MEV-Share transaction stream](mev-share-transaction-stream) | Pending transactions whose senders allow sharing with TEE searchers, with every field except the signature. This includes Flashbots Protect transactions in fast mode. | HTTPS, `https://tx.tee-searcher.flashbots.net` | Searchers that run in [Flashbox](flashbox) | Backrun Protect transactions with full knowledge of the transaction. |
+| [Bottom-of-block stream](#bottom-of-block-stream) | The state changes of the block that the builder is building. | WebSocket, `wss://rpc.buildernet.org/bob` | Searchers that run in [Flashbox](flashbox) | Search for opportunities at the bottom of the block. |
+
+## Bottom-of-block stream
+
+The builder streams the state changes of the block it is building: one message per candidate block, with the changed balances, nonces, code and storage slots of each changed address. A searcher uses that state to build a bundle for the bottom of the same block, and sends it with [`eth_sendBobBundle`](flashbox-orderflow#send-bottom-of-block-bundles).
+
+The stream is open only to searchers that run in [Flashbox](flashbox), Flashbots' trusted execution environment for searchers. [Flashbox orderflow APIs](flashbox-orderflow#buildernet-bottom-of-block) has the subscription call and the message format, and [Flashbox](flashbox#get-access) says how to get access.
+
+## Middle-of-block stream
+
+Coming soon. It will stream block state at positions inside the block, so that searchers can target them and not only the bottom of the block.
+
+## Data you can poll
+
+These are request and response APIs, not streams.
+
+| Data | Where |
+| --- | --- |
+| Refunds by recipient, bundle or block | [Refund API](refunds-api) |
+| Current propAMM state snapshot | `buildernet_getPammStateOverrides`, see [Quote stream](quote-stream#propamm-stream-addresses) |
+| Status of a transaction sent through Flashbots Protect | [Flashbots docs](https://docs.flashbots.net/flashbots-protect/additional-documentation/status-api) |

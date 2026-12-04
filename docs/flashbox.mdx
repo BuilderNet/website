@@ -1,0 +1,87 @@
+---
+title: Flashbox
+sidebar_label: Overview
+description: Flashbox lets a searcher run a bot in a trusted execution environment and search on Flashbots Protect transactions and on the block that BuilderNet is building.
+---
+
+Flashbox lets a searcher run a bot inside a trusted execution environment (TEE) and search on orderflow in more detail than any public stream gives. It is live on Ethereum mainnet.
+
+## What you get
+
+- **The MEV-Share transaction stream.** Pending transactions whose senders allow sharing with TEE searchers, such as Flashbots Protect users in fast mode, with every field except the signature.
+- **The bottom-of-block stream.** The state changes of each block that BuilderNet is building, private orderflow included.
+- **Bundle submission** for both: backruns of the Protect transactions, and bundles for the bottom of the BuilderNet block.
+
+[Orderflow APIs](flashbox-orderflow) has the endpoints and formats.
+
+## Why a TEE
+
+Orderflow this detailed can only be shared if it cannot be misused. Flashbox runs your bot in an Intel TDX confidential VM, and the VM image enforces two things:
+
+1. **Your bot cannot leak the orderflow before it lands.** We impose a delay, so that the only data that leaves the VM before the target transaction lands is bundles sent to our allowlisted builder endpoints. Logs come out with a 5 minute delay. You can backrun a transaction, but you cannot frontrun or sandwich it.
+2. **Flashbots cannot read your code.** TDX encrypts the memory of the VM, so neither Flashbots nor the cloud provider can look inside. Your disk is encrypted with a passphrase that only you know.
+
+You do not have to trust us on either point. The image is open source and its build is reproducible. You build it, measure it, and check that the VM we give you runs exactly that image. Orderflow providers can check the same thing. See [Verify the VM](flashbox-setup#verify).
+
+## How it works
+
+Flashbots deploys a VM for you. Your bot and your execution client run in a container inside it. A consensus client (Lighthouse) runs next to the container and is managed for you.
+
+The VM works in one of two modes, and the `toggle` command switches between them:
+
+| | Maintenance | Production |
+| --- | --- | --- |
+| SSH into your container | Yes | No |
+| Internet access from the container | Yes | No, and no DNS |
+| MEV-Share transaction stream | No | Yes |
+| Bottom-of-block stream and bundles to BuilderNet | No | Yes |
+| Backrun bundles to Flashbots | Yes | Yes |
+| Control commands and delayed logs | Yes | Yes |
+| Input channels (you push data in) | Yes | Yes |
+
+You set up and update your bot in maintenance mode, and you search in production mode. Going from production back to maintenance takes two `toggle` commands with 5 minutes between them. In between, the VM is in the `stopped` state. The streams are off, and SSH into the container is still off. A bot therefore cannot use a quick switch to carry data out.
+
+In production mode you can still:
+
+- read your bot's logs, 5 minutes late,
+- push data into the container over two one-way input channels (UDP and TLS), for example configuration or signals.
+
+Only the `/persistent` disk survives a reboot or an upgrade.
+
+## Cost {#cost}
+
+You pay for the machine, monthly and up front, in stablecoins. There is no minimum term and you can stop at any time. Time in maintenance mode costs the same, because the VM runs either way.
+
+VMs run on Google Cloud `c3-standard` machines in `us-east4` (Northern Virginia), close to the builders. Prices are in USD per month with a standard (`pd-balanced`) disk. Network egress is not included.
+
+| Machine | vCPU | RAM | 1 TB | 2 TB | 4 TB |
+| --- | ---: | --- | ---: | ---: | ---: |
+| c3-standard-8 | 8 | 32 GB | ~$404 | ~$514 | ~$734 |
+| c3-standard-22 | 22 | 88 GB | ~$920 | ~$1,030 | ~$1,250 |
+| c3-standard-44 | 44 | 176 GB | ~$1,729 | ~$1,839 | ~$2,059 |
+| c3-standard-88 | 88 | 352 GB | ~$3,349 | ~$3,459 | ~$3,679 |
+
+- We recommend at least `c3-standard-22` with 4 TB if you run a full node. Smaller machines have run out of memory.
+- A disk can grow later without data loss, at about $110 per TB per month. Faster `pd-ssd` disks cost about $190 per TB per month.
+
+## Get access
+
+1. Message the team in the [BuilderNet Telegram group](https://t.me/buildernet_general).
+2. Send us:
+   - the machine and disk size you want,
+   - an ed25519 SSH public key,
+   - whether you want the [input channels](flashbox-setup#5-push-data-into-the-container-optional),
+   - the addresses that sign your bundles.
+3. We deploy the VM and send you its IP address, usually within a day or two.
+4. You [register your key, verify the VM and set up your bot](flashbox-setup).
+
+## Coming soon
+
+- **Middle-of-block search.** Today a bundle from a Flashbox is only considered at the bottom of the block.
+- **Bare metal machines**, which should lower the cost.
+
+## Source code
+
+- Image: [flashbots/flashbots-images](https://github.com/flashbots/flashbots-images), module [`flashbox-l1`](https://github.com/flashbots/flashbots-images/tree/main/modules/flashbox/flashbox-l1). Each [release](https://github.com/flashbots/flashbots-images/releases) is tagged `flashbox-l1-vX.Y.Z` and ships its measurements.
+- Attestation: [flashbots/attested-tls-proxy](https://github.com/flashbots/attested-tls-proxy) and [flashbots/ssh-pubkey-server](https://github.com/flashbots/ssh-pubkey-server).
+- Input channel: [flashbots/input-only-proxy](https://github.com/flashbots/input-only-proxy).

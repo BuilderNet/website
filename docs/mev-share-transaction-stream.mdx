@@ -1,0 +1,24 @@
+---
+title: MEV-Share transaction stream
+description: The MEV-Share transaction stream gives searchers in a Flashbox the full pending transactions that their senders allow to be shared with TEE searchers, including Flashbots Protect fast mode.
+---
+
+The MEV-Share transaction stream carries pending transactions in full. It is open only to searchers that run in a [Flashbox](flashbox), a trusted execution environment that stops a bot from leaking or frontrunning what it sees.
+
+## How it differs from the event stream
+
+| | [MEV-Share event stream](mev-share-stream) | MEV-Share transaction stream |
+| --- | --- | --- |
+| Who can read it | Anyone | Searchers in a [Flashbox](flashbox) |
+| What it carries | The hints that each sender chose to share | Every field of the pending transaction except the signature |
+| Which transactions | Transactions and bundles sent through Flashbots Protect and MEV-Share | Those whose sender allows sharing with TEE searchers |
+
+## Which transactions it carries
+
+A transaction is in the stream when its sender allows sharing with TEE searchers. This includes Flashbots Protect transactions in [fast mode](https://docs.flashbots.net/flashbots-protect/settings-guide#fast), which allow it by default.
+
+Transactions are shared with the [`full` hint](https://docs.flashbots.net/flashbots-protect/settings-guide#hints): every field of the pending transaction except the signature (`v`, `r`, `s`).
+
+## Subscribe and send backruns
+
+Your bot subscribes from inside the Flashbox and sends backruns in the MEV-Share `mev_sendBundle` format. [Flashbox orderflow APIs](flashbox-orderflow#mev-share-transaction-stream) has the endpoints, and [Flashbox](flashbox#get-access) says how to get access.
