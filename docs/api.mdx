@@ -105,6 +105,13 @@ Use a log when the storage that changes is hard to name in advance:
 
 The first entry matches any event of that pool. The second matches only swaps on the other pool.
 
+**Name the pool on Uniswap v4 and Balancer V2.** The Uniswap v4 PoolManager (`0x000000000004444c5dc75cb358380d2e3de08a90`) and the Balancer V2 Vault (`0xBA12222222228d8Ba445958a75a0704d566BF2C8`) hold the state of all their pools. We do not recommend these targets on them:
+
+- a `targetLogs` entry without the pool id as the second topic,
+- a `targetAddresses` entry without `targetSlots`.
+
+Such a target matches a change in any pool of the contract, which happens in almost every block. This applies with `"BottomOfBlock"` and with `"AnyPosition"`. Put the pool id in the second topic instead.
+
 Bundles with the same transactions and different targets are separate bundles. A bundle with the same transactions and the same targets as an earlier one is a duplicate, and the builder drops it.
 
 **Compatibility methods:**
@@ -291,6 +298,8 @@ See [this example Golang code](https://github.com/flashbots/go-utils/blob/main/e
 
 You can use this hash to look up refunds for a specific bundle by using the [buildernet_getFeeRefundsByBundle](refunds-api#buildernet_getfeerefundsbybundle) API.
 
+For a bundle with `desiredState` set to `"BottomOfBlock"` or `"AnyPosition"`, the hash also includes the desired state and the targets. The order of `targetAddresses`, of the slots and of `targetLogs` does not change the hash. A slot repeated for one address, an address repeated with the same slots, a repeated `targetLogs` entry, or `null` topics at the end of `topics` do not change it either.
+
 See the [reference implementation in FlowProxy](https://github.com/BuilderNet/FlowProxy/blob/07c4e33af664098a29be45807e8d9f0a48b85749/src/primitives/mod.rs#L95). Note that the implementation may change over time, and we recommend to use the hash returned by the `eth_sendBundle` RPC call directly.
 
 ---
@@ -345,7 +354,7 @@ A request that fails returns a JSON-RPC error and an HTTP error status.
 | `Invalid Request` | -32600 | 400 | The `jsonrpc` version is not `2.0`, or a compressed body is too large after decompression. |
 | `Method not found: <method>` | -32601 | 404 | BuilderNet does not accept this method. |
 | `Invalid signature` | -32603 | 400 | The signature header is missing or malformed, it does not match the request body, or a v2 credential has expired. See [Request authentication](send-orderflow#request-authentication). |
-| `Invalid params` | -32602 | 400 | The parameters failed validation. Examples: a transaction that does not decode, an unknown `version`, a `refundPercent` out of range, or more targets than the limit. When a parameter has the wrong JSON type, the `data` field of the error says which. |
+| `Invalid params` | -32602 | 400 | The parameters failed validation. Examples: a transaction that does not decode, an unknown `version`, a `refundPercent` out of range, or more targets than the limit. When a parameter has the wrong JSON type, or a bundle has more targets, slots or topics than the limit, the `data` field of the error says which. |
 | `Filtered: <reason>` | -32603 | 403 | An orderflow rule rejected the order. The message gives the reason. |
 | `Internal error`, `Disk full` | -32603 | 500 | A fault on our side. Send the request again, or send it to another region. |
 
