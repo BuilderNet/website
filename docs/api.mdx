@@ -110,7 +110,7 @@ The first entry matches any event of that pool. The second matches only swaps on
 - a `targetLogs` entry without the pool id as the second topic,
 - a `targetAddresses` entry without `targetSlots`.
 
-Such a target matches a change in any pool of the contract, which happens in almost every block. This applies with `"BottomOfBlock"` and with `"AnyPosition"`. Put the pool id in the second topic instead.
+Such a target matches a change in any pool of the contract, which happens in almost every block. A `"BottomOfBlock"` bundle with targets is simulated only after a block changes one of its targets. With such a target, it can be simulated after a change in another pool, fail there, and be dropped before your pool changes. An `"AnyPosition"` bundle with such a target is tried after changes in every pool. Put the pool id in the second topic instead.
 
 Bundles with the same transactions and different targets are separate bundles. A bundle with the same transactions and the same targets as an earlier one is a duplicate, and the builder drops it.
 
@@ -300,7 +300,7 @@ You can use this hash to look up refunds for a specific bundle by using the [bui
 
 For a bundle with `desiredState` set to `"BottomOfBlock"` or `"AnyPosition"`, the hash also includes the desired state and the targets. The order of `targetAddresses`, of the slots and of `targetLogs` does not change the hash. A slot repeated for one address, an address repeated with the same slots, a repeated `targetLogs` entry, or `null` topics at the end of `topics` do not change it either.
 
-See the [reference implementation in FlowProxy](https://github.com/BuilderNet/FlowProxy/blob/07c4e33af664098a29be45807e8d9f0a48b85749/src/primitives/mod.rs#L95). Note that the implementation may change over time, and we recommend to use the hash returned by the `eth_sendBundle` RPC call directly.
+The way the hash is computed can change, so use the hash returned by the `eth_sendBundle` RPC call.
 
 ---
 
