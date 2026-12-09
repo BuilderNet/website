@@ -13,6 +13,7 @@ Reference for `JITSettler` on Ethereum mainnet. For how to use it, see [Integrat
 | `JITSettler` | The only contract you call and approve. | `0x96A875242618E50450F470646FFF8980fC2d406B` |
 | Sandbox | Calls the route's executor for the settler. Never approve it. | `SANDBOX()` on the settler |
 | BuilderNet poster | The address that BuilderNet posts routes from. Your contract [checks it](jit-routing-integrate#check-the-poster) before it runs a route. | `0x4a1f5Ac5652F8046dC1088095d34a21c526cE548` |
+| Titan poster | The address that Titan posts routes from, as published in the [Titan docs](https://docs.titanbuilder.xyz/jit-settlement). | `0x4838B106FCe9647Bdf1E7877BF73cE8B0BAD5f97` |
 
 The settler has no owner and cannot be upgraded. Its source is in [`flashbots/JITSettler`](https://github.com/flashbots/JITSettler).
 

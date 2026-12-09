@@ -2,7 +2,7 @@
 
 > Just-in-time (JIT) routing lets the BuilderNet block builder replace the route of a swap with a better one at block-building time. The caller's contract asks the `JITSettler` contract for a route, fills through it if there is one, and runs its own route if not. This file is the machine-readable companion to the JIT routing pages of the BuilderNet docs. It repeats the facts an agent needs to write or review an integration.
 
-Contract described: JITSettler from https://github.com/flashbots/JITSettler (single route slot, `swap(req, callback)`), Ethereum mainnet, at `0x96A875242618E50450F470646FFF8980fC2d406B`. BuilderNet posts routes from `0x4a1f5Ac5652F8046dC1088095d34a21c526cE548`. Beta. Last updated 2026-12-02.
+Contract described: JITSettler from https://github.com/flashbots/JITSettler (single route slot, `swap(req, callback)`), Ethereum mainnet, at `0x96A875242618E50450F470646FFF8980fC2d406B`. BuilderNet posts routes from `0x4a1f5Ac5652F8046dC1088095d34a21c526cE548`. Titan posts routes to the same settler from `0x4838B106FCe9647Bdf1E7877BF73cE8B0BAD5f97` (https://docs.titanbuilder.xyz/jit-settlement). Beta. Last updated 2026-12-09.
 
 ## Pages
 
@@ -14,7 +14,7 @@ Contract described: JITSettler from https://github.com/flashbots/JITSettler (sin
 
 ## Rules an integration must follow
 
-1. Any contract can call the settler. There is no allowlist. Today only BuilderNet posts routes.
+1. Any contract can call the settler. There is no allowlist. Today BuilderNet and Titan post routes, each from its own router. This file describes the BuilderNet builder.
 2. With no route posted, the transaction must still call `peek` or `swap` with the request. The builder finds the swap from that call in its simulation.
 3. The transaction must succeed through the caller's own route when no route is posted.
 4. The five request fields (`tokenIn`, `tokenOut`, `amountIn`, `amountOutMin`, `recipient`) must be fixed in calldata, identical in the builder's simulation and at execution, and identical in every settler call of the transaction.
@@ -88,4 +88,4 @@ The supported tokens (with addresses) and the venues that the JIT router searche
 
 ## Coming next
 
-Other builders will post routes in their blocks, and routes will come from an auction between several routers. The settler already allows both. Keep the settler address and the list of trusted posters settable.
+More builders will post routes in their blocks, and routes will come from an auction between several routers. The settler already allows both. Keep the settler address and the list of trusted posters settable.
