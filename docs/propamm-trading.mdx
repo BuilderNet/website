@@ -20,7 +20,7 @@ A trade that touches priority-update state is subject to the [taker speed bump](
 
 ### Quote refresh
 
-To take a quote, send a plain bundle. The builder simulates it on the latest quotes and places the maker's update directly before it. While the block is being built, the builder simulates the bundle again as newer quotes arrive.
+To take a quote, send a plain bundle. The builder simulates it on the latest quotes and places the maker's update directly before it. While the block is being built, the builder simulates the bundle again as newer quotes arrive. The builder always simulates your bundle on the maker's newest update. If your bundle fails on it, the builder does not try the bundle without the quote inserted.
 
 ### Multi-candidate bundle submission
 
