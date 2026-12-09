@@ -53,7 +53,7 @@ Anyone can post a route to the settler, but the system provides an easy mechanis
 
 ## What this version supports {#current-scope}
 
-- Ethereum mainnet, in BuilderNet and Titan blocks. Both builders post routes to the same settler. These pages describe how the BuilderNet builder finds, measures and charges for a route. For Titan, see the [Titan docs](https://docs.titanbuilder.xyz/jit-settlement).
+- Ethereum mainnet, in BuilderNet and Titan blocks. Both builders post routes to the same settler. Titan documents its side in the [Titan docs](https://docs.titanbuilder.xyz/jit-settlement).
 - Any contract can call the settler. You do not need to register, and the builder tries to route every call it receives. It may skip small swaps, and under heavy load it prioritizes large swaps.
 - The builder takes a posting charge and a fee on the improvement from the route's output. See [Fees](jit-routing-reference#fees).
 - Exact-input swaps between [supported tokens](jit-routing-reference#supported-tokens). The settler takes ERC-20 tokens only, so wrap native ETH first.

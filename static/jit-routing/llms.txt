@@ -14,7 +14,7 @@ Contract described: JITSettler from https://github.com/flashbots/JITSettler (sin
 
 ## Rules an integration must follow
 
-1. Any contract can call the settler. There is no allowlist. Today BuilderNet and Titan post routes, each from its own router. This file describes the BuilderNet builder.
+1. Any contract can call the settler. There is no allowlist. Today BuilderNet and Titan post routes, each from its own router.
 2. With no route posted, the transaction must still call `peek` or `swap` with the request. The builder finds the swap from that call in its simulation.
 3. The transaction must succeed through the caller's own route when no route is posted.
 4. The five request fields (`tokenIn`, `tokenOut`, `amountIn`, `amountOutMin`, `recipient`) must be fixed in calldata, identical in the builder's simulation and at execution, and identical in every settler call of the transaction.
