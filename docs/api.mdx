@@ -114,6 +114,23 @@ Such a target matches a change in any pool of the contract, which happens in alm
 
 Bundles with the same transactions and different targets are separate bundles. A bundle with the same transactions and the same targets as an earlier one is a duplicate, and the builder drops it.
 
+### Targets on propAMM quotes {#propamm-quotes}
+
+A [propAMM](propamm-trading) maker refreshes its quotes with [priority updates](priority-updates) many times per slot. An `"AnyPosition"` bundle follows these quotes if one of its targets is:
+
+- the contract that the maker's updates write, with an empty slot list, or
+- a storage slot that the maker's updates write.
+
+While the block is being built, the builder simulates the bundle again at the top of the block as newer quotes arrive. When the bundle uses a quote, the builder places the maker's latest update directly before it.
+
+The [stream address table](quote-stream#propamm-stream-addresses) lists the contract for each venue as the state override target, and the [quote stream](quote-stream) shows the slots in each `stateDiff`.
+
+- A target on the pool address alone does not follow quotes when the maker writes its prices to another contract.
+- A target on a quote slot puts the bundle only at the top of the block. To have the bundle also considered after other transactions that change the pool, add targets on that state too, such as other slots of the pool or a [log](#target-logs).
+- Quote targets have this effect only with `desiredState: "AnyPosition"`.
+
+To take a quote with a plain bundle, you do not need targets. See [quote refresh](propamm-trading#quote-refresh).
+
 **Compatibility methods:**
 
 For compatibility with other builders, BuilderNet also accepts `eth_sendEndOfBlockBundle` (alias `eth_sendBobBundle`). It takes the same bundle object as `eth_sendBundle`, with `targetPools` as an alias for `targetAddresses`:

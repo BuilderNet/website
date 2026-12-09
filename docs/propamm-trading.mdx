@@ -20,7 +20,7 @@ A trade that touches priority-update state is subject to the [taker speed bump](
 
 ### Quote refresh
 
-To take a quote, send a plain bundle. The builder simulates it on the latest quotes and places the maker's update directly before it. While the block is being built, the builder simulates the bundle again as newer quotes arrive.
+To take a quote, send a plain bundle. The builder simulates it on the latest quotes and places the maker's update directly before it. While the block is being built, the builder simulates the bundle again as newer quotes arrive. The builder always simulates your bundle on the maker's newest update. If your bundle fails on it, the builder does not try the bundle without the quote inserted.
 
 ### Multi-candidate bundle submission
 
@@ -38,6 +38,8 @@ A bundle with `desiredState: "AnyPosition"` ([`eth_sendBundle`](api#eth_sendbund
 - a storage slot that the maker's updates write.
 
 The [stream address table](quote-stream#propamm-stream-addresses) lists that contract for each venue as the state override target, and the [quote stream](quote-stream) shows the slots in each `stateDiff`. A target on the pool address alone does not follow quotes when the maker writes its prices to another contract.
+
+A target on a quote slot puts the bundle only at the top of the block. To have it also considered after other transactions that change the pool, add targets on that state too. See [targets on propAMM quotes](api#propamm-quotes).
 
 ## JIT routing
 
