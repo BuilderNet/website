@@ -206,14 +206,14 @@ Within the [contract's limits](jit-routing#guarantees), a route from a poster th
 The builder posts a route only if it beats what your own route pays (the baseline). The builder gets the baseline from its simulation of your transaction with no route posted:
 
 1. If your transaction calls `reportDefault`, the baseline is the reported `amountOut`. With more than one report, the builder uses the first one after your `peek` or `swap` call. The builder ignores a report of 0, or of less than the request's `amountOutMin`, and uses rule 2.
-2. If your transaction reports nothing, the baseline is the sum of `tokenOut` transfers to `recipient` in the transaction. If `tokenOut` is WETH, native ETH paid to `recipient` in the transaction counts as well.
+2. If your transaction reports nothing, the baseline is the sum of `tokenOut` transfers to `recipient` in the transaction. Only transfers from the start of your `peek` or `swap` call count. If `tokenOut` is WETH, native ETH paid to `recipient` in the transaction counts as well.
 
 We recommend issuing the event, but it is optional. Call `reportDefault(req, amountOut)` after your route runs, from the contract that called `peek` or `swap`, with the same `req`. The builder ignores a report from any other contract. Report the growth of `recipient`'s `tokenOut` balance, because that is how the settler measures a fill. The sample measures this in `_runYourRoute` and reports it in each `trade` function.
 
 Without a report, two cases distort the baseline:
 
 - Your route takes a fee before it pays `recipient`. The builder then counts only what `recipient` received, so the baseline is your route's output less your fee. Take your fee after `recipient` is paid, whether the swap filled or your route ran.
-- `tokenOut` reaches `recipient` more than once in your transaction. Every transfer counts, so the baseline can be too high for any route to beat.
+- `tokenOut` reaches `recipient` more than once after your `peek` or `swap` call, for example from a later step of your route. Every one of these transfers counts, so the baseline can be too high for any route to beat.
 
 ## When the builder routes your swap
 
