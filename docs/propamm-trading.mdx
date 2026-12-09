@@ -39,6 +39,8 @@ A bundle with `desiredState: "AnyPosition"` ([`eth_sendBundle`](api#eth_sendbund
 
 The [stream address table](quote-stream#propamm-stream-addresses) lists that contract for each venue as the state override target, and the [quote stream](quote-stream) shows the slots in each `stateDiff`. A target on the pool address alone does not follow quotes when the maker writes its prices to another contract.
 
+A target on a quote slot puts the bundle only at the top of the block. To have it also considered after other transactions that change the pool, add targets on that state too. See [targets on propAMM quotes](api#propamm-quotes).
+
 ## JIT routing
 
 With [JIT routing](jit-routing), your contract calls one settler contract and keeps its own route as the fallback. At block-building time the builder asks a router for a better route against the freshest propAMM quotes and onchain state, and your swap fills through it when there is one.
