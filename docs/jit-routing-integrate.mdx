@@ -191,7 +191,7 @@ This integration checks neither the poster nor the builder's coinbase. There is 
 
 Anyone can post a route to the settler. The poster is the address that posted it, and nobody can post in another address's name. Run a route only if its poster is a builder you trust. Both sample integrations check this.
 
-BuilderNet posts from `0x4a1f5Ac5652F8046dC1088095d34a21c526cE548`. Titan posts from `0x4838B106FCe9647Bdf1E7877BF73cE8B0BAD5f97`. Trust each builder separately: add the Titan poster only if you also accept the guarantees in the [Titan docs](https://docs.titanbuilder.xyz/jit-settlement). Both addresses are in the [reference](jit-routing-reference#contracts).
+Each builder posts from its own address. BuilderNet posts from `0x4a1f5Ac5652F8046dC1088095d34a21c526cE548`. Titan posts from `0x4838B106FCe9647Bdf1E7877BF73cE8B0BAD5f97`. Both addresses are in the [reference](jit-routing-reference#contracts).
 
 Within the [contract's limits](jit-routing#guarantees), a route from a poster that you do not check (i.e. from an untrusted builder) can do the following:
 
