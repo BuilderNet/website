@@ -45,7 +45,7 @@ The addresses in a message play different roles:
 
 Venues that use the shared Priority Update Registry write `0xDa7AfEeD021EAFC1c1Af9C362dE477DaD0396B81`, which replaced `0xda7afeed01fe625cf15d187a19f94b45f00b8c5f` on 2026-09-15; the others write their own pricing contract. `buildernet_getPammStateOverrides` on `https://rpc.buildernet.org/pamm/rpc` returns the current snapshot on demand.
 
-Venues (last updated 2026-12-04):
+Venues (last updated 2026-12-09):
 
 | Venue | Stream address (top-level key) | State override target |
 | --- | --- | --- |
@@ -57,6 +57,7 @@ Venues (last updated 2026-12-04):
 | TaurusFi | `0x20861433D9119B866EEB398cb1ad46652A3cF953` (pool and router) | `0xDa7AfEeD021EAFC1c1Af9C362dE477DaD0396B81` (Priority Update Registry) |
 | Stelaxis | `0x77047Af6CD8f7f84d96A020a2833d24916b75FDE` (pool and router) | `0xDa7AfEeD021EAFC1c1Af9C362dE477DaD0396B81` (Priority Update Registry) |
 | Fluxlabs | `0x80e8ee519fdbfd4975fd57c2d8f1f0b94ea02c39` (reader; swaps on `0x075DB19B118d10E2526a10d8a2Cb999b19903a1E`) | `0xDa7AfEeD021EAFC1c1Af9C362dE477DaD0396B81` (Priority Update Registry) |
+| Blazar | `0xB405eFF42177073Ec145515E67E1ADCA8144C44C` (pool and router) | `0xDa7AfEeD021EAFC1c1Af9C362dE477DaD0396B81` (Priority Update Registry) |
 | Metric | one key per oracle: `0xe844701934d9c6085b292e428f41b911cc0b3872` (CompressedOracleV1) and `0x30a88bf894d1b806125a23ebf23d715496fd7102` (PythOracle) | the same oracle |
 
 Superseded addresses, no longer used: FermiSwap `0x5979458912F80B96d30D4220af8E2e4925A33320`, Bebop `0xB0999914b3dE1BE58ef2416Af09bd2e7F8aAd03c`, TaurusFi `0x217d58931a8549ca539426aa8152e33dafc3d95a`, Kipseli `0xfe3d12b21d2602868223e83149bdbbfb5d11e185`, El Zorro `0xcf211b4dd0d2be5c173ea57bcf938fc61d1d3bd3`, and the previous registry instance `0xda7afeed01fe625cf15d187a19f94b45f00b8c5f`.
