@@ -122,6 +122,8 @@ Read both events from the settler's address only.
 
 The supported tokens are published with their addresses at `https://jit-router-universe.buildernet.org/v1/latest.json`. Both tokens of a swap must be in that list. A swap with any other token gets no route. The list also names native ETH, which some venues trade directly.
 
+A swap with stETH as `tokenIn` gets no route. A stETH transfer can deliver 1 or 2 wei less than the amount sent, and a route needs the full `amountIn`. A swap with stETH as `tokenOut` can get a route.
+
 The settler does not accept native ETH, so wrap it first.
 
 ## Supported venues
