@@ -32,13 +32,13 @@ About 6k gas for the `peek` call, and about 3.5k for the report after your route
 
 The three most common causes:
 
-- A token of the swap is not in the [supported list](jit-routing-reference#supported-tokens).
-- Your `amountOutMin` is above what any route can pay after the posting charge and the fee.
+- A token of the swap is not [supported](jit-routing-reference#supported-tokens).
+- Your `amountOutMin` is higher than any available JIT route.
 - A [condition for routing](jit-routing-integrate#when-the-builder-routes-your-swap) is not met.
 
 ### Is there a list of supported pairs?
 
-Any pair of [supported tokens](jit-routing-reference#supported-tokens) can be routed, except a swap with stETH as `tokenIn`. Both tokens must be in the list. The venues that routes can fill on are [published as a JSON file](jit-routing-reference#supported-venues).
+Any swap where both tokens are in the [published list](jit-routing-reference#supported-tokens) can get a route, except native ETH which must be wrapped. The venues that routes can fill on are [published as a JSON file](jit-routing-reference#supported-venues).
 
 ### I am a searcher. Does a route change my bid?
 

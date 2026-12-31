@@ -82,7 +82,7 @@ A request that exceeds a limit on the target fields returns [`Invalid params`](#
 
 ### Target logs {#target-logs}
 
-A bundle can target a log as well as storage. A `targetLogs` entry is fulfilled when a successful transaction earlier in the block makes the contract emit a matching log. The builder considers the bundle as soon as any one of its targets is fulfilled, whether it is an address, a slot or a log.
+A bundle can target a log as well as storage. A `targetLogs` entry is fulfilled when a successful transaction earlier in the block makes the contract emit a matching log. The builder considers an `"AnyPosition"` bundle as soon as any one of its targets is fulfilled, whether it is an address, a slot or a log.
 
 Use a log when the storage that changes is hard to name in advance:
 
@@ -105,12 +105,14 @@ Use a log when the storage that changes is hard to name in advance:
 
 The first entry matches any event of that pool. The second matches only swaps on the other pool.
 
+Set targets on `"AnyPosition"` and `"BottomOfBlock"` bundles. The builder uses them to decide when to consider a bundle.
+
 **Name the pool on Uniswap v4 and Balancer V2.** The Uniswap v4 PoolManager (`0x000000000004444c5dc75cb358380d2e3de08a90`) and the Balancer V2 Vault (`0xBA12222222228d8Ba445958a75a0704d566BF2C8`) hold the state of all their pools. We do not recommend these targets on them:
 
 - a `targetLogs` entry without the pool id as the second topic,
 - a `targetAddresses` entry without `targetSlots`.
 
-Such a target matches a change in any pool of the contract, which happens in almost every block. A `"BottomOfBlock"` bundle with targets is simulated only after a block changes one of its targets. With such a target, it can be simulated after a change in another pool, fail there, and be dropped before your pool changes. An `"AnyPosition"` bundle with such a target is tried after changes in every pool. Put the pool id in the second topic instead.
+Such a target matches a change in any pool of the contract, which happens in almost every block. A bundle with such a target is triggered very often, so it reaches the simulation rate limit early. Put the pool id in the second topic instead.
 
 Bundles with the same transactions and different targets are separate bundles. A bundle with the same transactions and the same targets as an earlier one is a duplicate, and the builder drops it.
 

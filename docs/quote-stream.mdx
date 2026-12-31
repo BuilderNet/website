@@ -45,7 +45,7 @@ The addresses in a message play different roles:
 
 Venues that use the shared Priority Update Registry write `0xDa7AfEeD021EAFC1c1Af9C362dE477DaD0396B81`, which replaced `0xda7afeed01fe625cf15d187a19f94b45f00b8c5f` on 2026-09-15; the others write their own pricing contract. `buildernet_getPammStateOverrides` on `https://rpc.buildernet.org/pamm/rpc` returns the current snapshot on demand.
 
-Venues (last updated 2026-12-09):
+Venues (last updated 2026-12-29):
 
 | Venue | Stream address (top-level key) | State override target |
 | --- | --- | --- |
@@ -53,7 +53,7 @@ Venues (last updated 2026-12-09):
 | Tempest | `0x00000003f1ec2379e79F58E12EC6C4F51Ee92149` | `0xDa7AfEeD021EAFC1c1Af9C362dE477DaD0396B81` (Priority Update Registry) |
 | Bebop | `0xB09AAA8933626d7E4C48D65dAd2D77021CFBCA9a` (pool and router; pricing contract `0xB09999A44e3240193193Be9dD99CC73c8cc945A6`) | `0xDa7AfEeD021EAFC1c1Af9C362dE477DaD0396B81` (Priority Update Registry) |
 | Kipseli | `0xC9A956b5196DFe110DEBE8781857Bc8B97d32091` (price oracle; router `0x342b8458161137d0203605Fa51E4363c1445ADCD`) | `0xDa7AfEeD021EAFC1c1Af9C362dE477DaD0396B81` (Priority Update Registry) |
-| El Zorro | `0x79D282a9e14a9ed1F30F458f9529822448d09B01` (pool and router) | `0xDa7AfEeD021EAFC1c1Af9C362dE477DaD0396B81` (Priority Update Registry) |
+| El Zorro | `0x79D282a9e14a9ed1F30F458f9529822448d09B01` (pool and router) | `0x79D282a9e14a9ed1F30F458f9529822448d09B01` (the same contract) |
 | TaurusFi | `0x20861433D9119B866EEB398cb1ad46652A3cF953` (pool and router) | `0xDa7AfEeD021EAFC1c1Af9C362dE477DaD0396B81` (Priority Update Registry) |
 | Stelaxis | `0x77047Af6CD8f7f84d96A020a2833d24916b75FDE` (pool and router) | `0xDa7AfEeD021EAFC1c1Af9C362dE477DaD0396B81` (Priority Update Registry) |
 | Fluxlabs | `0x80e8ee519fdbfd4975fd57c2d8f1f0b94ea02c39` (reader; swaps on `0x075DB19B118d10E2526a10d8a2Cb999b19903a1E`) | `0xDa7AfEeD021EAFC1c1Af9C362dE477DaD0396B81` (Priority Update Registry) |
