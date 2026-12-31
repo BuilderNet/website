@@ -2,7 +2,7 @@
 
 > Just-in-time (JIT) routing lets the BuilderNet block builder replace the route of a swap with a better one at block-building time. The caller's contract asks the `JITSettler` contract for a route, fills through it if there is one, and runs its own route if not. This file is the machine-readable companion to the JIT routing pages of the BuilderNet docs. It repeats the facts an agent needs to write or review an integration.
 
-Contract described: JITSettler from https://github.com/flashbots/JITSettler (single route slot, `swap(req, callback)`), Ethereum mainnet, at `0x96A875242618E50450F470646FFF8980fC2d406B`. BuilderNet posts routes from `0x4a1f5Ac5652F8046dC1088095d34a21c526cE548`. Titan posts routes to the same settler from `0x4838B106FCe9647Bdf1E7877BF73cE8B0BAD5f97` (https://docs.titanbuilder.xyz/jit-routing). Beta. Last updated 2026-12-09.
+Contract described: JITSettler from https://github.com/flashbots/JITSettler (single route slot, `swap(req, callback)`), Ethereum mainnet, at `0x96A875242618E50450F470646FFF8980fC2d406B`. BuilderNet posts routes from `0x4a1f5Ac5652F8046dC1088095d34a21c526cE548`. Titan posts routes to the same settler from `0x4838B106FCe9647Bdf1E7877BF73cE8B0BAD5f97` (https://docs.titanbuilder.xyz/jit-routing). Beta. Last updated 2026-12-31.
 
 ## Pages
 
@@ -76,15 +76,15 @@ From its simulation of the transaction with no route posted:
 1. If the transaction emits `JITDefaultV1` through `reportDefault`, the baseline is the reported `amountOut`. With several reports, the first one after the caller's `peek` or `swap` call counts. Only a report whose `reporter` is the contract that called `peek` or `swap` counts. A report of 0, or of less than the request's `amountOutMin`, is ignored.
 2. With no report, the baseline is the sum of `tokenOut` Transfer events to `recipient` in the transaction. If `tokenOut` is WETH, native ETH paid to `recipient` in the transaction counts too.
 
-The builder posts a route only if, in a second simulation with the route posted directly before the transaction, the transaction succeeds and `recipient` receives more than the baseline after the posting charge and the fee.
+The builder posts a route only if, in a second simulation with the route posted directly before the transaction, the transaction succeeds and beats the baseline after the fee and the cost of the extra gas that the route uses.
 
 ## Fees
 
-The route pays the builder's posting charge (the gas cost of the posting transaction, in `tokenOut`) and, from 10 December 2026, a fee of 10% of the remaining improvement before it pays `recipient`. The settler has no fee logic. `amountOut` in `JITRoutedV1` is net of both.
+The route pays BuilderNet a fee of 10% of the improvement, in `tokenOut`, before it pays `recipient`. The improvement is the part of the route's output above the larger of the baseline (as set above: the reported `amountOut`, or with no report the `tokenOut` paid to `recipient`) at the same position in the block and the request's `amountOutMin`. If the caller's own route succeeds when the builder first simulates the transaction, but would fail at the swap's position in the block, it counts as 0, and the fee is 10% of the output above the request's `amountOutMin`. If the builder cannot measure what the caller's route would have paid, it takes no fee. BuilderNet pays the gas for the posting transaction and does not take that cost from the output. Other builders set their own fees. The settler has no fee logic. `amountOut` in `JITRoutedV1` is net of the fee.
 
 ## Tokens and venues
 
-The supported tokens (with addresses) and the venues that the JIT router searches are published at https://jit-router-universe.buildernet.org/v1/latest.json. Both tokens of a swap must be in that list. The lists are not enforced onchain, and they change.
+The supported tokens (with addresses) and the venues that the JIT router searches are published at https://jit-router-universe.buildernet.org/v1/latest.json. Any swap where both tokens are in that list can get a route. The list names native ETH, but the settler does not accept it, so wrap it first. The lists are not enforced onchain, and they change.
 
 ## Coming next
 

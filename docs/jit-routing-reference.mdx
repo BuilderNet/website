@@ -113,18 +113,16 @@ The floor of a fill is `req.amountOutMin`, or the value that `routeAvailable` re
 
 | Event | Emitted by | Meaning |
 | --- | --- | --- |
-| `JITRoutedV1` | `swap`, once for each fill | `caller` is your contract. `amountOutMin` is the floor that applied. `amountOut` is what `recipient` received, after the posting charge and the fee. |
+| `JITRoutedV1` | `swap`, once for each fill | `caller` is your contract. `amountOutMin` is the floor that applied. `amountOut` is what `recipient` received, after the fee. |
 | `JITDefaultV1` | `reportDefault` | `reporter` is the contract that called it. `amountOut` is what the reporter says its own route paid. |
 
 Read both events from the settler's address only.
 
 ## Supported tokens
 
-The supported tokens are published with their addresses at `https://jit-router-universe.buildernet.org/v1/latest.json`. Both tokens of a swap must be in that list. A swap with any other token gets no route. The list also names native ETH, which some venues trade directly.
+The supported tokens are published with their addresses at `https://jit-router-universe.buildernet.org/v1/latest.json`. Any swap where both tokens are in the list can get a route.
 
-A swap with stETH as `tokenIn` gets no route. A stETH transfer can deliver 1 or 2 wei less than the amount sent, and a route needs the full `amountIn`. A swap with stETH as `tokenOut` can get a route.
-
-The settler does not accept native ETH, so wrap it first.
+The list also names native ETH, which some venues trade directly. The settler does not accept native ETH, so wrap it first.
 
 ## Supported venues
 
@@ -134,12 +132,20 @@ The settler does not enforce the token and venue lists. They describe what the J
 
 ## Fees
 
-The builder takes two amounts from a route's output, in `tokenOut`, before the route pays `recipient`:
+BuilderNet takes a fee of 10% of the improvement from a route's output, in `tokenOut`, before the route pays `recipient`. Other builders set their own fees.
 
-- **The posting charge.** The builder pays the gas for the transaction that posts your route, and recovers that cost.
-- **A fee of 10%** of the improvement that remains over your route's output. The fee applies from 10 December 2026. Before that date, the builder takes only the posting charge.
+The improvement is the part of the route's output above the larger of these two amounts:
 
-The settler has no fee logic. The route pays both amounts itself, and the floor applies to what `recipient` receives.
+- the [baseline](jit-routing-integrate#report-your-route) at the same position in the block: the `amountOut` that your contract reports with `reportDefault`, or with no report, the `tokenOut` that your route would have paid `recipient`,
+- your `amountOutMin`.
+
+For example, your route would pay 1,000 USDC, your `amountOutMin` is 990 USDC, and the posted route's output is 1,010 USDC. The improvement is 10 USDC, so the fee is 1 USDC and `recipient` receives 1,009 USDC.
+
+If your route succeeds when the builder first simulates your transaction, but would fail at the swap's position in the block, it counts as 0, and the fee is 10% of the output above your `amountOutMin`.
+
+If the builder cannot measure what your route would have paid, it takes no fee. BuilderNet pays the gas for the transaction that posts the route, and does not take that cost from the output.
+
+The settler has no fee logic. The route pays the fee itself, and the floor applies to what `recipient` receives.
 
 ## Gas
 

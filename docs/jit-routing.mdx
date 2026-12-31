@@ -34,7 +34,7 @@ sequenceDiagram
 
 1. You send a transaction that calls the settler, and runs your route if the settler has no route or `swap` reverts.
 2. The builder simulates your transaction as it arrived. No route is posted yet, so your route runs. The amount your route pays in this simulation is the baseline.
-3. The builder asks the JIT router for a route that beats the baseline. The JIT router is an offchain service that searches the supported venues. The gain must cover the gas to post the route and the extra gas the route uses. Future versions will run an auction between multiple routers.
+3. The builder asks the JIT router for a route that beats the baseline. The JIT router is an offchain service that searches the supported venues. The gain left after the fee must cover the extra gas the route uses. Future versions will run an auction between multiple routers.
 4. If the JIT router returns a route, the builder simulates your transaction again with the route posted directly before it. It keeps the route only if your transaction succeeds and gets a better price.
 5. In the block, your `swap` call fills through the posted route. The settler pays at least your `amountOutMin`, or it reverts and your route runs.
 
@@ -47,7 +47,7 @@ The system is built to provide low-risk, high-upside improvement. This is done t
 
 The builder adds the following guarantees. No contract checks them:
 
-- It posts a route only when `recipient` receives more than it would without injection, after the posting charge, the fee and the cost of the extra gas that the route uses.
+- It posts a route only when `recipient` receives more than the [baseline](jit-routing-integrate#report-your-route), after the fee and the cost of the extra gas that the route uses. The baseline is the `amountOut` that your contract reports with `reportDefault`, or with no report, the `tokenOut` that your route pays `recipient`.
 
 Anyone can post a route to the settler, but the system provides an easy mechanism to tell which builder posted the route, allowing you to set your own per-builder permissions. Your contract can also require onchain that a fill beats your route. [Integrate JIT routing](jit-routing-integrate#choose-an-integration) shows an integration with each.
 
@@ -55,7 +55,7 @@ Anyone can post a route to the settler, but the system provides an easy mechanis
 
 - Ethereum mainnet, in BuilderNet and Titan blocks. Both builders post routes to the same settler.
 - Any contract can call the settler. You do not need to register, and the builder tries to route every call it receives. It may skip small swaps, and under heavy load it prioritizes large swaps.
-- The builder takes a posting charge and a fee on the improvement from the route's output. See [Fees](jit-routing-reference#fees).
+- BuilderNet takes a fee on the improvement from the route's output. Other builders set their own fees. See [Fees](jit-routing-reference#fees).
 - Exact-input swaps between [supported tokens](jit-routing-reference#supported-tokens). The settler takes ERC-20 tokens only, so wrap native ETH first.
 - Routes fill on the [venues that the JIT router supports](jit-routing-reference#supported-venues). That list changes as the JIT router adds venues.
 - A swap cannot exclude a venue. If you must avoid certain onchain venues, we do not recommend this feature.

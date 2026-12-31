@@ -42,4 +42,4 @@ Set `desiredState` in [`eth_sendBundle`](api#eth_sendbundle) to `BottomOfBlock`,
 
 ### Why did my bundle not land?
 
-The usual causes are that another bundle that touches the same state paid more, that the bundle reverted on the state of the block, or that BuilderNet did not win the block. Targets decide when a bundle is simulated, not how it ranks. Each state change that matches a target costs a simulation, and simulations are rate limited, so target narrowly and name storage slots where you can.
+The usual causes are that another bundle that touches the same state paid more, that the bundle reverted on the state of the block, or that BuilderNet did not win the block. Bundles that repeatedly fail across attempts may be dropped. For an `"AnyPosition"` bundle, targets decide when it is simulated, not how it ranks. Each state change that matches a target costs a simulation, and simulations are rate limited, so target narrowly and name storage slots where you can.

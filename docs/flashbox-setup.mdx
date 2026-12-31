@@ -8,16 +8,17 @@ This page takes you from the IP address of a new Flashbox VM to a bot that runs 
 
 You need:
 
-- an ed25519 SSH key pair (`ssh-keygen -t ed25519`),
+- OpenSSH 10.6 or newer, because older clients cannot use the key type that the VM accepts,
+- an `ssh-mldsa44-ed25519` SSH key pair (`ssh-keygen -t mldsa44-ed25519`),
 - the IP address of your VM,
 - a strong passphrase for the disk. Save it. It cannot be recovered or changed.
 
 ## 1. Register your SSH key
 
-A new VM waits for one SSH public key on port `8080`. Submit yours, as the base64 part of the key only, without the `ssh-ed25519` prefix and the comment:
+A new VM waits for one SSH public key on port `8080`. Submit your `ssh-mldsa44-ed25519` public key file. The VM ignores the comment at the end of the line:
 
 ```bash
-curl -X POST -d "$(cut -d' ' -f2 ~/.ssh/my_searcher_key.pub)" http://VM_IP:8080
+curl --data-binary @$HOME/.ssh/my_searcher_key.pub http://VM_IP:8080
 ```
 
 The VM accepts one key, one time, and keeps it for good. If your SSH login works in step 3, no other key can control the VM. If the login fails, somebody else registered a key first: tell us and we deploy a new VM.
@@ -28,7 +29,7 @@ Before you upload anything, check that the VM runs the image that you can read o
 
 1. Check out the release tag in [flashbots/flashbots-images](https://github.com/flashbots/flashbots-images/releases) and build the image: `make build IMAGE=flashbox-l1`. A cold build takes about 30 minutes. Build on x86-64 Linux.
 2. Compute the measurements of your build. They must match the measurements that the release publishes.
-3. Run the attestation client against port `8745` of your VM. It passes only when the VM's TDX quote matches your measurements.
+3. Run the attestation client against port `8745` of your VM. It passes only when the VM's TDX quote matches your measurements. Use [attested-tls-proxy](https://github.com/flashbots/attested-tls-proxy) v2.10.0 or newer. Older clients cannot make the key exchange that port `8745` needs.
 4. Add the VM's SSH host keys to your `known_hosts` over the attested connection. Your first SSH connection is then already verified. The VM makes new host keys on every boot, so fetch them again after a reboot.
 
 The exact commands change between releases. Use the [attestation walkthrough](https://github.com/flashbots/flashbots-images/blob/main/modules/flashbox/flashbox-l1/readme.md#attestation-walkthrough) in the readme of the release you run.
@@ -85,6 +86,8 @@ Two input channels stay open in production mode. Both are one-way, so the contai
 
 - **UDP, port `27017`.** The VM forwards these packets into the container. Your bot binds the port and reads them.
 - **TLS, port `27018`.** The VM accepts only a client certificate made from your SSH key, and writes what you send to the Unix socket `/persistent/input/input.sock`. Your bot creates that socket and listens on it.
+
+The TLS channel accepts only TLS 1.3 with the `X25519MLKEM768` key exchange group, and only ML-DSA certificates. If your client does not support both, the handshake fails. The example client below supports them. For real transfers, use any TLS 1.3 client that supports them, for example OpenSSL 3.5 or newer. The script that makes the client certificate needs the Python `cryptography` package 49.0.0 or newer.
 
 To use the TLS channel:
 
